@@ -33,7 +33,7 @@ export type Game = {
   tiles: Tile[]; hold: Record<string, string>;            // squares, and the category each player holds now
   used: string[]; cur: string | null; phase: "floor" | "duel" | "result" | "over";
   teams?: Teams;
-  duel: Duel | null; result: { winner: string; loser: string; answer: string } | null;
+  duel: Duel | null; result: { winner: string; loser: string; answer: string; draw?: boolean } | null;
 };
 
 const PASS_MS = 3000, SHOW_MS = 1300;
@@ -64,7 +64,7 @@ export async function init() {
     if (s && Array.isArray(s.players) && Array.isArray(s.cats)) S = complete(s);
     if (g && (g.tiles || g.teams)) {
       G = g; ui.page = "play"; if (G!.teams && !G!.teams.went) G!.teams.went = [...G!.teams.played];
-      const d = G!.duel; if (d && G!.phase === "duel" && d.state !== "ready") { if (d.state === "show") afterShow(d); d.state = "paused"; }   // a reload pauses
+      const d = G!.duel; if (d && G!.phase === "duel" && d.state !== "ready") { if (d.state === "show" && !afterShow(d)) finish(d, true); else d.state = "paused"; }   // a reload pauses
     }
     // drop files nothing refers to any more
     const keep = new Set([...S.cats, ...(G ? G.cats : [])].flatMap(c => c.items.map(i => i.media)));
@@ -263,11 +263,14 @@ export function challenge(target: string) {
 }
 
 // ---------- the duel ----------
-// The easy items come first (in random order), then the rest at random. Unused items only; if the category runs out, all of it goes round again.
+// The easy items come first (in random order), then the rest at random.
+// Solo: unused items only, and if the category runs out, all of it goes round again.
+// Teams: every item once, those not yet used in this game first; when they run out the duel is a draw.
 function deal(d: Duel) {
   const all = gcat(d.cat).items.map(i => i.id), fresh = all.filter(i => !G!.used.includes(i)), last = d.deck[d.deck.length - 1];
   let next = shuffle(fresh.length ? fresh : all);
   if (!d.deck.length) { const easy = new Set(gcat(d.cat).items.filter(i => i.easy).map(i => i.id)); next = [...next.filter(i => easy.has(i)), ...next.filter(i => !easy.has(i))]; }
+  if (G!.teams) next.push(...shuffle(all.filter(i => !next.includes(i))));
   if (next.length > 1 && next[0] === last) next = [...next.slice(1), next[0]];
   d.deck.push(...next);
 }
@@ -279,7 +282,11 @@ export function begin() {
   deal(d); d.state = "count"; d.until = Date.now() + 3000; lastN = 0; changed();
 }
 export function cancelDuel() { const d = G && G.duel; if (d && d.state === "ready") { G!.duel = null; G!.phase = "floor"; if (G!.teams) G!.teams.pick = [null, null]; changed(); } }
-function afterShow(d: Duel) { d.pos++; if (d.pos >= d.deck.length) deal(d); if (d.ok) d.turn = rival(d, d.turn); seen(); }
+// Moves to the next item. False when a team duel has none left, which ends it.
+function afterShow(d: Duel) {
+  if (G!.teams && d.pos + 1 >= d.deck.length) return false;
+  d.pos++; if (d.pos >= d.deck.length) deal(d); if (d.ok) d.turn = rival(d, d.turn); seen(); return true;
+}
 const snap = (d: Duel) => JSON.stringify({ clocks: d.clocks, turn: d.turn, pos: d.pos });
 // The clock stops while the answer shows. Right: the other player is up. Pass: 3 seconds off at once, and the same player goes on.
 export function mark(ok: boolean) {
@@ -297,7 +304,7 @@ export function pause() {
   const d = G && G.duel; if (!d) return;
   if (d.state === "paused") { d.state = "play"; last = Date.now(); }
   else if (d.state === "play") d.state = "paused";
-  else if (d.state === "show") { afterShow(d); d.state = "paused"; }
+  else if (d.state === "show") { if (!afterShow(d)) return finish(d, true); d.state = "paused"; }
   else if (d.state === "count") { seen(); d.state = "paused"; }
   else return;
   changed();
@@ -319,21 +326,22 @@ function tick() {
     if (!d.clocks[d.turn]) return finish(d);
     clocks.bump();
   }
-  if (d.state === "show" && now >= d.until) { afterShow(d); d.state = "play"; last = now; changed(); }
+  if (d.state === "show" && now >= d.until) { if (!afterShow(d)) return finish(d, true); d.state = "play"; last = now; changed(); }
 }
-// Time's up: the winner takes every square the loser had. The category just played is spent, so the winner holds the other one.
-function finish(d: Duel) {
+// Time's up, or in team mode the items ran out (a draw: a point each). Solo: the winner takes every square the loser had. The category just played is spent, so the winner holds the other one.
+function finish(d: Duel, draw = false) {
   const loser = d.turn, winner = rival(d, loser), i = item(); doneAt = Date.now();
-  beepSeq([[260, 0, .3, .14], [174, .22, .5, .14]], "sawtooth");
+  draw ? beepSeq([[523, 0, .15], [523, .18, .3]], "triangle") : beepSeq([[260, 0, .3, .14], [174, .22, .5, .14]], "sawtooth");
   const T = G!.teams;
   if (T) {
-    T.score[teamOf(winner)]++; T.first = teamOf(loser);    // the team that lost starts the next duel
+    if (draw) { T.score[0]++; T.score[1]++; T.first = teamOf(d.b); }   // whoever didn't start this one starts the next
+    else { T.score[teamOf(winner)]++; T.first = teamOf(loser); }       // the team that lost starts the next duel
     for (const id of [winner, loser]) { T.played.push(id); if (!T.went.includes(id)) T.went.push(id); const m = mates(teamOf(id)).map(p => p.id); if (m.every(x => T.played.includes(x))) T.played = T.played.filter(x => !m.includes(x)); }
   } else {
     G!.tiles.forEach(t => { if (t.owner === loser) t.owner = winner; });
     G!.hold[winner] = G!.hold[d.a];
   }
-  G!.result = { winner, loser, answer: i ? i.answer : "" }; G!.duel = null; G!.phase = "result"; ui.peek = false; changed();
+  G!.result = { winner, loser, answer: i ? i.answer : "", draw }; G!.duel = null; G!.phase = "result"; ui.peek = false; changed();
 }
 // After a result: the winner challenges again, or the next challenger is drawn
 export function proceed(again: boolean) {

@@ -90,8 +90,8 @@ function Show({ i, on }: { i: Item; on: boolean }) {
 
 function Result() {
   const r = G!.result!, T = G!.teams, end = T ? teamsDone() : alive().length < 2;
-  return <main className="res"><p>خلص وقت {nm(r.loser)}{r.answer ? <> · الجواب: <b>{r.answer}</b></> : null}</p>
-    <h1>{nm(r.winner)}</h1>{T ? <><p className="n">نقطة · {T.names[teamOf(r.winner)]}</p><Score /></> : <p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>}
+  return <main className="res"><p>{r.draw ? "خلصت الأسئلة" : <>خلص وقت {nm(r.loser)}</>}{r.answer ? <> · الجواب: <b>{r.answer}</b></> : null}</p>
+    <h1>{r.draw ? "تعادل" : nm(r.winner)}</h1>{T ? <><p className="n">{r.draw ? "نقطة لكل فريق" : <>نقطة · {T.names[teamOf(r.winner)]}</>}</p><Score /></> : <p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>}
     <div className="btns">{end ? <button type="button" className="b main" autoFocus onClick={() => proceed(true)}>النتيجة</button> : T ? <button type="button" className="b main" onClick={() => proceed(true)}>الجولة الجاية</button> : <>
       <button type="button" className="b main" onClick={() => proceed(true)}>تحدّي جديد</button><button type="button" className="b" onClick={() => proceed(false)}>لاعب عشوائي</button></>}</div></main>;
 }

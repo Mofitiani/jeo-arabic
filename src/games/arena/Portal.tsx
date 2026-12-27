@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
 
-const LOW = 12;   // a category this short may repeat items inside one duel
+// A category shorter than this may run out inside one duel
+const low = () => S.mode === "teams" ? Math.round(S.secs / 2) : 12;
 
 export default function Portal() {
   const [sel, setSel] = useState<string | null>(S.cats[0] ? S.cats[0].id : null);
@@ -94,7 +95,7 @@ function CatEditor({ c }: { c: Cat }) {
     <form className="add two" onSubmit={e => { e.preventDefault(); if (!text.trim() || !ans.trim()) return; addText(c, text.trim(), ans.trim()); setText(""); setAns(""); q.current?.focus(); }}>
       <input ref={q} aria-label="النص" placeholder="نص أو سؤال" value={text} onChange={e => setText(e.target.value)} /><input aria-label="الجواب" placeholder="الجواب" value={ans} onChange={e => setAns(e.target.value)} /><button type="submit" className="b">إضافة</button></form>
     {bad.length ? <p className="bad" role="alert">ما زبطت هالملفات: {bad.join("، ")}. جرّب JPG أو PNG للصور، وMP3 للأصوات.</p> : null}
-    {n && n < LOW ? <p className="hint">في {n} بس. مع أقل من {LOW} ممكن تتكرّر بنفس الجولة.</p> : null}
+    {n && n < low() ? <p className="hint">في {n} بس. {S.mode === "teams" ? `الأفضل ${low()} أو أكتر: إذا خلصوا قبل الوقت، كل فريق بياخد نقطة.` : `مع أقل من ${low()} ممكن تتكرّر بنفس الجولة.`}</p> : null}
     {c.items.length ? <p className="hint">الأسئلة السهلة: {easyCount(c)} من {EASY_MAX}. {easyCount(c) < EASY_MIN ? `علّم ${EASY_MIN} لـ${EASY_MAX} أسئلة بزر «سهل».` : ""} بتطلع أول شي، والباقي عشوائي.</p> : null}
     <ul className="items">{c.items.map(i => <Row key={i.id} c={c} i={i} />)}</ul>
   </div>;
