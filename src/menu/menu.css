@@ -15,7 +15,8 @@ body { background: var(--ink); color: var(--ink); font-family: var(--font); line
 .game.dark:hover { box-shadow: 17px 17px 0 var(--paper); }
 .game.navy { background: #12275A; color: #FFFFFF; }
 .game b { font-weight: 900; font-size: clamp(56px, 6.4vw, 104px); line-height: 1.2; }
+.game .latin { font-size: clamp(32px, 6.4vw - 22px, 80px); line-height: 1.5; text-align: right; white-space: nowrap; }
 .game span { font-weight: 700; font-size: clamp(18px, 1.8vw, 24px); line-height: 1.6; }
 .game.dark span { color: var(--paper); }
-@media (max-width: 900px) { .games { grid-template-columns: 1fr; gap: 28px; } .game { min-height: 200px; } }
+@media (max-width: 900px) { .games { grid-template-columns: 1fr; gap: 28px; } .game { min-height: 200px; } .game .latin { font-size: 52px; } }
 @media (prefers-reduced-motion: reduce) { .game { transition: none; } }

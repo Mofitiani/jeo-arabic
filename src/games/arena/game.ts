@@ -1,4 +1,4 @@
-// ساحة: a fully offline territory game run from one screen.
+// The floor: a fully offline territory game run from one screen.
 // The host enters players and categories in the portal. Each player owns one square and brings one category.
 // A player challenges a neighbour, they duel in the neighbour's category, and the winner takes all the loser's squares.
 // Team mode has no floor: each round draws a random category, each team sends a player, and the winner's team scores.
@@ -161,7 +161,7 @@ export async function exportFile() {
   }
   parts.push("}}");
   const a = document.createElement("a"), u = URL.createObjectURL(new Blob(parts, { type: "application/json" }));
-  a.href = u; a.download = "saha-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+  a.href = u; a.download = "the-floor-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
   setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
 const str = (v: any, n = 500) => typeof v === "string" ? v.slice(0, n) : "";

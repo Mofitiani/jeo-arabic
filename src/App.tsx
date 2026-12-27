@@ -4,7 +4,7 @@ import { lazy, Suspense } from "react";
 //   /      main menu (TV)
 //   /jeo   جيو!      (TV; phones open /jeo?room=CODE)
 //   /duel  مبارزة    (TV; phones open /duel?room=CODE)
-//   /arena ساحة      (one screen, no phones, works offline)
+//   /arena The floor      (one screen, no phones, works offline)
 const Menu = lazy(() => import("./menu/Menu"));
 const Jeo = lazy(() => import("./games/jeo/Jeo"));
 const Duel = lazy(() => import("./games/duel/Duel"));

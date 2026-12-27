@@ -1,4 +1,4 @@
-// ساحة storage: everything lives in this browser's IndexedDB (no server). Two stores:
+// The floor storage: everything lives in this browser's IndexedDB (no server). Two stores:
 //   kv     "setup" (players, categories) and "game" (the game in progress)
 //   media  image and sound files, by id
 const NAME = "saha", VER = 1;

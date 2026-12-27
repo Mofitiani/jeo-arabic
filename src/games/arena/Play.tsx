@@ -1,4 +1,4 @@
-// ساحة, the game screen: the floor of squares, the duel, and results
+// The floor, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
 import { waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";

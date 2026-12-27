@@ -1,11 +1,11 @@
-# جيو! و مبارزة و ساحة
+# جيو! و مبارزة و The floor
 
-Three Arabic party games played in one room, with a TV (or laptop) as the host screen. جيو! and مبارزة use phones as controllers; ساحة runs on one screen with no internet. The site opens on a main screen with a button per game:
+Three Arabic party games played in one room, with a TV (or laptop) as the host screen. جيو! and مبارزة use phones as controllers; The floor runs on one screen with no internet. The site opens on a main screen with a button per game:
 
 - `/`: main screen (pick a game)
 - `/jeo`: جيو! (phones join at `/jeo?room=CODE`)
 - `/duel`: مبارزة (phones join at `/duel?room=CODE`)
-- `/arena`: ساحة (one screen, no phones, offline)
+- `/arena`: The floor (one screen, no phones, offline)
 
 Old links (`/duel.html`, `/?room=CODE`) redirect to the new paths.
 
@@ -17,13 +17,13 @@ React 18 + TypeScript, built with Vite. Hosted on Vercel (framework preset: Vite
 npm install
 npm run dev          # local dev server
 npm run build        # type-check and build to dist/
-npm run build:file   # ساحة alone as one file, saha/saha.html: open it with a double click, no server or internet
+npm run build:file   # The floor alone as one file, saha/saha.html: open it with a double click, no server or internet
 npm run build:test   # build where phones and TV talk over BroadcastChannel (for browser tests, no Supabase)
 ```
 
 ```
 src/
-  App.tsx                 path switch: menu / جيو! / مبارزة / ساحة (each a full page load)
+  App.tsx                 path switch: menu / جيو! / مبارزة / The floor (each a full page load)
   menu/                   main screen
   shared/                 realtime link (Supabase broadcast), answer matching, sounds, QR, hooks
   games/jeo/              data.js (question bank), copy.ts (all on-screen text, m/f forms),
@@ -69,7 +69,7 @@ A second game on the same site: a 1v1 picture duel, played in one room with the 
 
 Logo categories (`kind: "icon"`) use brand symbols from Simple Icons (CC0), bundled in `src/games/duel/icons.js`; each was checked by eye to show no brand name. Character categories (`kind: "file"`) use pictures checked by eye and pinned to exact Wikipedia file names in `DUEL_FILES`. Other photo categories store only English Wikipedia article titles: for `kind: "item"` the TV looks up the article's Wikidata item and uses its Commons photo (P18) or map (P242). Photos are fetched at game time and remembered in the TV's browser storage; no photos are stored in this repo or on the site.
 
-## ساحة
+## The floor
 
 A territory game that runs on one screen with no server, no phones and no internet. The host enters everything.
 

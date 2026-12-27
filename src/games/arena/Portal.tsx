@@ -1,4 +1,4 @@
-// ساحة, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
+// The floor, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
 import { useEffect, useRef, useState } from "react";
 import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
@@ -11,7 +11,7 @@ export default function Portal() {
   const cat = (sel && catOf(sel)) || S.cats[0], why = blocker();
   return <main className="portal">
     <header className="ptop">
-      <h1>ساحة</h1>
+      <h1 dir="ltr">The floor</h1>
       <Offline />
       <nav><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
     </header>
@@ -73,7 +73,7 @@ function Files() {
   const ref = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(""), [msg, setMsg] = useState("");
   const load = async (f?: File) => {
     if (!f || ((S.players.length || S.cats.length) && !confirm("الملف رح يحل محل اللاعبين والفئات الموجودين هلّأ. نكمّل؟"))) return;
-    setBusy("in"); setMsg(""); try { await importFile(f); } catch (e) { setMsg("ما قدرنا نفتح هالملف. لازم يكون ملف منزّل من ساحة."); } setBusy("");
+    setBusy("in"); setMsg(""); try { await importFile(f); } catch (e) { setMsg("ما قدرنا نفتح هالملف. لازم يكون ملف منزّل من ⁨The floor⁩."); } setBusy("");
   };
   const save = async () => { setBusy("out"); setMsg(""); try { await exportFile(); } catch (e) { setMsg("ما قدرنا نجهّز الملف."); } setBusy(""); };
   return <>{msg ? <span className="bad" role="alert">{msg}</span> : null}

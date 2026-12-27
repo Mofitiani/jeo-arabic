@@ -1,4 +1,4 @@
-/* ساحة: navy and quiet. One blue accent; the current player is the only bright thing on the floor. */
+/* The floor: navy and quiet. One blue accent; the current player is the only bright thing on the floor. */
 :root { --bg: #0A1734; --panel: #11234C; --line: #2A4479; --text: #EDF3FF; --muted: #A3B8E0; --blue: #3D7BFF; --blue-btn: #2F6BEB; --sky: #A9C7FF; --bad: #FF9A9A;
   --font: "Alexandria", Tahoma, "Noto Sans Arabic", sans-serif; color-scheme: dark; }
 * { box-sizing: border-box; }

@@ -36,7 +36,7 @@ self.addEventListener("fetch", e => {
   };
 }
 
-// `npm run build:file`: ساحة alone in one HTML file (script, styles and font inside), for opening straight from disk
+// `npm run build:file`: The floor alone in one HTML file (script, styles and font inside), for opening straight from disk
 function oneFile(): Plugin {
   return {
     name: "one-file", enforce: "post",
