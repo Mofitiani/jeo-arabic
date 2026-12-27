@@ -12,7 +12,7 @@ export default function Arena() {
   useEffect(() => {
     document.title = "ساحة";
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0A1734");
-    if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (import.meta.env.PROD && import.meta.env.MODE !== "file" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     init();
   }, []);
   if (!ui.ready) return null;

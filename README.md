@@ -17,6 +17,7 @@ React 18 + TypeScript, built with Vite. Hosted on Vercel (framework preset: Vite
 npm install
 npm run dev          # local dev server
 npm run build        # type-check and build to dist/
+npm run build:file   # ساحة alone as one file, saha/saha.html: open it with a double click, no server or internet
 npm run build:test   # build where phones and TV talk over BroadcastChannel (for browser tests, no Supabase)
 ```
 
@@ -74,6 +75,6 @@ A territory game that runs on one screen with no server, no phones and no intern
 
 - **Portal:** add players, categories, and each category's items. An item is text, a picture or a sound, plus its answer. Dropping files adds them in bulk, with the file name as the answer. Each player owns one square and brings one category.
 - **Floor:** a random player challenges a neighbour, and they duel in the neighbour's category. The winner takes all the loser's squares and holds the category that wasn't played. The last owner wins.
-- **Duel:** each player has a 30, 45 or 60 second clock. Right (Space) stops the clock, shows the answer and passes the turn. Pass (P) shows the answer for 3 seconds while the clock runs. Esc pauses, Z undoes the last mark, and holding H peeks at the answer.
+- **Duel:** each player has a 30, 45 or 60 second clock. Right (Space) stops the clock, shows the answer and passes the turn. Pass (P) takes 3 seconds off the clock at once, shows the answer, and the same player goes on. Esc pauses, Z undoes the last mark, and holding H peeks at the answer.
 - **Storage:** players, categories, media and the game in progress stay in the browser's IndexedDB. تنزيل نسخة saves everything to one file and فتح ملف loads it, on any device.
 - **Offline:** opening `/arena` once while online installs a service worker (`/sw.js`, generated in `vite.config.ts`) that keeps the site's files on the device. The portal shows ✓ جاهزة بدون إنترنت when that's done. The Alexandria font is bundled for the same reason.

@@ -222,10 +222,11 @@ export function begin() {
 export function cancelDuel() { const d = G && G.duel; if (d && d.state === "ready") { G!.duel = null; G!.phase = "floor"; changed(); } }
 function afterShow(d: Duel) { d.pos++; if (d.pos >= d.deck.length) deal(d); if (d.ok) d.turn = rival(d, d.turn); seen(); }
 const snap = (d: Duel) => JSON.stringify({ clocks: d.clocks, turn: d.turn, pos: d.pos });
-// Right: the clock stops while the answer shows, then the other player is up. Pass: the clock keeps running for those 3 seconds.
+// The clock stops while the answer shows. Right: the other player is up. Pass: 3 seconds off at once, and the same player goes on.
 export function mark(ok: boolean) {
   const d = G && G.duel; if (!d || d.state !== "play") return;
-  d.prev = snap(d); d.ok = ok; d.state = "show"; d.until = Date.now() + (ok ? SHOW_MS : PASS_MS); last = Date.now();
+  d.prev = snap(d); d.ok = ok; d.state = "show"; d.until = Date.now() + SHOW_MS;
+  if (!ok) { d.clocks[d.turn] = Math.max(0, d.clocks[d.turn] - PASS_MS); if (!d.clocks[d.turn]) return finish(d); }
   ok ? beepSeq([[880, 0, .1], [1320, .09, .18]], "triangle") : beepSeq([[330, 0, .18]], "triangle");
   changed();
 }
@@ -254,7 +255,7 @@ function tick() {
     if (n !== lastN) { lastN = n; beepSeq([[620, 0, .09, .07]], "triangle"); clocks.bump(); }
     return;
   }
-  if (d.state === "play" || (d.state === "show" && !d.ok)) {
+  if (d.state === "play") {
     d.clocks[d.turn] = Math.max(0, d.clocks[d.turn] - (now - last)); last = now;
     if (!d.clocks[d.turn]) return finish(d);
     clocks.bump();

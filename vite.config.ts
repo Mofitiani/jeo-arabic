@@ -36,4 +36,23 @@ self.addEventListener("fetch", e => {
   };
 }
 
-export default defineConfig({ plugins: [react(), offline()] });
+// `npm run build:file`: ساحة alone in one HTML file (script, styles and font inside), for opening straight from disk
+function oneFile(): Plugin {
+  return {
+    name: "one-file", enforce: "post",
+    generateBundle: { order: "post", handler(_, bundle) {
+      const html = bundle["saha.html"] as any; let s = String(html.source);
+      for (const [n, f] of Object.entries(bundle) as [string, any][]) {
+        if (n === "saha.html") continue;
+        if (n.endsWith(".css")) s = s.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${f.source}</style>`);
+        if (n.endsWith(".js")) s = s.replace(/<script type="module"[^>]*><\/script>/, () => `<script type="module">${f.code.replace(/<\/script/g, "<\\/script")}</script>`);
+        delete bundle[n];
+      }
+      html.source = s;
+    } }
+  };
+}
+
+export default defineConfig(({ mode }) => mode === "file"
+  ? { plugins: [react(), oneFile()], build: { outDir: "saha", assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false, rollupOptions: { input: "saha.html" } } }
+  : { plugins: [react(), offline()] });

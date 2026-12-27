@@ -31,7 +31,7 @@ function Floor() {
 function Clock({ id }: { id: string }) {
   useSignal(clocks);
   const d = G!.duel!, ms = d.clocks[id], on = d.turn === id && d.state !== "ready";
-  return <div className={"clock" + (on ? " on" : "") + (ms < 10000 ? " low" : "")}><b>{nm(id)}</b><span className="t" dir="ltr">{secs(ms)}</span><i><u style={{ width: 100 * ms / G!.ms + "%" }}></u></i></div>;
+  return <div className={"clock" + (on ? " on" : "") + (ms < 10000 ? " low" : "")}><b>{nm(id)}</b><span className="t" dir="ltr">{d.state === "show" && !d.ok && on ? <em>−3</em> : null}{secs(ms)}</span><i><u style={{ width: 100 * ms / G!.ms + "%" }}></u></i></div>;
 }
 function Counter() { useSignal(clocks); return <div className="big count" role="status">{Math.max(1, Math.ceil((G!.duel!.until - Date.now()) / 1000))}</div>; }
 
@@ -47,7 +47,7 @@ function Duel() {
     <div className={"ans" + (d.state === "show" ? d.ok ? " ok" : " no" : "")} aria-live="polite">{i && d.state === "show" ? i.answer : i && ui.peek && d.state === "play" ? <small>{i.answer}</small> : null}</div>
     <footer className="dfoot">{d.state === "ready" ? <button type="button" className="b quiet" onClick={cancelDuel}>رجوع</button> : <>
       <button type="button" className="b main" disabled={d.state !== "play"} onClick={() => mark(true)}>صح <kbd>Space</kbd></button>
-      <button type="button" className="b" disabled={d.state !== "play"} onClick={() => mark(false)}>تمرير <kbd>P</kbd></button>
+      <button type="button" className="b" disabled={d.state !== "play"} onClick={() => mark(false)}>تمرير <span dir="ltr">−3</span> <kbd>P</kbd></button>
       <button type="button" className="b quiet" disabled={d.state === "count"} onClick={pause}>{d.state === "paused" ? "متابعة" : "وقفة"} <kbd>Esc</kbd></button>
       <button type="button" className="b quiet" disabled={!d.prev} onClick={undo}>تراجع <kbd>Z</kbd></button>
       <button type="button" className="b quiet" disabled={d.state !== "play"} onPointerDown={() => { ui.peek = true; view.bump(); }} onPointerUp={() => { ui.peek = false; view.bump(); }} onPointerLeave={() => { if (ui.peek) { ui.peek = false; view.bump(); } }}>الجواب <kbd>H</kbd></button></>}</footer>

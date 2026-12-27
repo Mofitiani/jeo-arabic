@@ -12,7 +12,7 @@ export default function Portal() {
     <header className="ptop">
       <h1>ساحة</h1>
       <Offline />
-      <nav><Files /><a className="b quiet" href="/">القائمة</a></nav>
+      <nav><Files />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
     </header>
     <div className="cols">
       <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
