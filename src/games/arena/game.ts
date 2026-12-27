@@ -7,7 +7,7 @@ import { beepSeq } from "../../shared/sound";
 import { getKV, setKV, getMedia, putMedia, delMedia, mediaIds } from "./db";
 
 export type Kind = "text" | "image" | "sound";
-export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string };
+export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string; easy?: boolean };
 export type Cat = { id: string; name: string; items: Item[] };
 export type Player = { id: string; name: string; cat: string };
 export type Setup = { players: Player[]; cats: Cat[]; secs: number };
@@ -86,6 +86,10 @@ export function addCat(name: string) {
 }
 export function removeCat(id: string) { S.cats = S.cats.filter(c => c.id !== id); S.players.forEach(p => { if (p.cat === id) p.cat = ""; }); setupChanged(); }
 export function addText(c: Cat, text: string, answer: string) { c.items.push({ id: rid(), kind: "text", text, answer }); setupChanged(); }
+// Up to 4 easy items per category open its duel
+export const EASY_MIN = 2, EASY_MAX = 4;
+export const easyCount = (c: Cat) => c.items.filter(i => i.easy).length;
+export function toggleEasy(c: Cat, i: Item) { if (i.easy) delete i.easy; else if (easyCount(c) < EASY_MAX) i.easy = true; else return; setupChanged(); }
 export function removeItem(c: Cat, id: string) { c.items = c.items.filter(i => i.id !== id); setupChanged(); }
 
 const plays = (b: Blob) => new Promise<boolean>(ok => {
@@ -153,6 +157,8 @@ export async function importFile(f: File) {
   const cats: Cat[] = j.setup.cats.map((c: any) => ({ id: str(c.id) || rid(), name: str(c.name), items: (Array.isArray(c.items) ? c.items : [])
     .filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])))
     .map((i: any) => i.kind === "text" ? { id: rid(), kind: "text", text: str(i.text, 2000), answer: str(i.answer) } : { id: rid(), kind: i.kind, media: map[i.media], answer: str(i.answer) }) }));
+  j.setup.cats.forEach((c: any, k: number) => { let n = 0; const src = (Array.isArray(c.items) ? c.items : []).filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])));
+    src.forEach((i: any, x: number) => { if (i.easy === true && n++ < EASY_MAX) cats[k].items[x].easy = true; }); });
   const players: Player[] = j.setup.players.map((p: any) => ({ id: rid(), name: str(p.name, 40), cat: cats.some(c => c.id === p.cat) ? p.cat : "" })).filter((p: Player) => p.name);
   S = { players, cats, secs: [30, 45, 60].includes(j.setup.secs) ? j.setup.secs : 45 };
   setupChanged();
@@ -205,10 +211,11 @@ export function challenge(target: string) {
 }
 
 // ---------- the duel ----------
-// Unused items first; if the category runs out, all of it goes round again
+// The easy items come first (in random order), then the rest at random. Unused items only; if the category runs out, all of it goes round again.
 function deal(d: Duel) {
   const all = gcat(d.cat).items.map(i => i.id), fresh = all.filter(i => !G!.used.includes(i)), last = d.deck[d.deck.length - 1];
   let next = shuffle(fresh.length ? fresh : all);
+  if (!d.deck.length) { const easy = new Set(gcat(d.cat).items.filter(i => i.easy).map(i => i.id)); next = [...next.filter(i => easy.has(i)), ...next.filter(i => !easy.has(i))]; }
   if (next.length > 1 && next[0] === last) next = [...next.slice(1), next[0]];
   d.deck.push(...next);
 }

@@ -1,6 +1,6 @@
 // ساحة, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
 import { useEffect, useRef, useState } from "react";
-import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
+import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
 
 const LOW = 12;   // a category this short may repeat items inside one duel
@@ -79,6 +79,7 @@ function CatEditor({ c }: { c: Cat }) {
       <input ref={q} aria-label="النص" placeholder="نص أو سؤال" value={text} onChange={e => setText(e.target.value)} /><input aria-label="الجواب" placeholder="الجواب" value={ans} onChange={e => setAns(e.target.value)} /><button type="submit" className="b">إضافة</button></form>
     {bad.length ? <p className="bad" role="alert">ما زبطت هالملفات: {bad.join("، ")}. جرّب JPG أو PNG للصور، وMP3 للأصوات.</p> : null}
     {n && n < LOW ? <p className="hint">في {n} بس. مع أقل من {LOW} ممكن تتكرّر بنفس الجولة.</p> : null}
+    {c.items.length ? <p className="hint">الأسئلة السهلة: {easyCount(c)} من {EASY_MAX}. {easyCount(c) < EASY_MIN ? `علّم ${EASY_MIN} لـ${EASY_MAX} أسئلة بزر «سهل».` : ""} بتطلع أول شي، والباقي عشوائي.</p> : null}
     <ul className="items">{c.items.map(i => <Row key={i.id} c={c} i={i} />)}</ul>
   </div>;
 }
@@ -88,5 +89,6 @@ function Row({ c, i }: { c: Cat; i: Item }) {
     <div className="prev">{i.kind === "text" ? <input aria-label="النص" value={i.text} onChange={e => { i.text = e.target.value; setupChanged(); }} />
       : url === null ? <span className="bad">الملف ناقص</span> : !url ? null : i.kind === "image" ? <img src={url} alt="" loading="lazy" /> : <audio src={url} controls preload="none" />}</div>
     <input aria-label="الجواب" placeholder="الجواب" value={i.answer} onChange={e => { i.answer = e.target.value; setupChanged(); }} />
+    <button type="button" className="b ez" aria-pressed={!!i.easy} aria-label={"سهل: " + i.answer} disabled={!i.easy && easyCount(c) >= EASY_MAX} onClick={() => toggleEasy(c, i)}>سهل</button>
     <button type="button" className="x" aria-label={"حذف " + i.answer} onClick={() => removeItem(c, i.id)}>✕</button></li>;
 }
