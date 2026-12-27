@@ -39,7 +39,7 @@ export type Game = {
 const PASS_MS = 3000, SHOW_MS = 1300;
 export const view = createSignal(), clocks = createSignal();
 const GOALS = [3, 5, 7], TEAMS: [string, string] = ["الفريق الأول", "الفريق التاني"];
-export let S: Setup = { players: [], cats: [], secs: 45, mode: "solo", teams: [...TEAMS], goal: 3 };
+export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 3 };
 // fills in what an older save or file doesn't have
 function complete(s: any): Setup {
   s.mode = s.mode === "teams" ? "teams" : "solo"; if (!GOALS.includes(s.goal)) s.goal = 3;

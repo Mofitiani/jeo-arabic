@@ -12,11 +12,10 @@ export default function Portal() {
     <header className="ptop">
       <h1>ساحة</h1>
       <Offline />
-      <nav><Files />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
+      <nav><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
     </header>
     <div className="cols">
       <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
-        <div className="modes" role="group" aria-label="طريقة اللعب">{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
         {S.mode === "teams" ? <div className="tnames">{([0, 1] as const).map(i => <input key={i} className={"t" + i} aria-label={"اسم الفريق " + (i + 1)} maxLength={24} value={S.teams[i]} onChange={e => { S.teams[i] = e.target.value; setupChanged(); }} />)}</div> : null}
         <AddOne label="اسم اللاعب" onAdd={addPlayer} />
         <ul className="list">{S.players.map(p => <li key={p.id}>
@@ -34,13 +33,26 @@ export default function Portal() {
       <section className="panel wide" aria-label="محتوى الفئة">{cat ? <CatEditor key={cat.id} c={cat} /> : <p className="hint">ابدأ بإضافة فئة، وبعدها بتقدر تحط فيها نصوص وصور وأصوات.</p>}</section>
     </div>
     <footer className="pfoot">
-      <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
-      {S.mode === "teams" ? <div className="secs" role="group" aria-label="نقاط الفوز"><span>أول فريق بيوصل</span>{[3, 5, 7].map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => { S.goal = n; setupChanged(); }}>{n}</button>)}</div> : null}
       <span className="hint">{why}</span>
       {G ? <button type="button" className="b" onClick={backToGame}>رجوع للعبة الحالية</button> : null}
       <button type="button" className="b main" disabled={!!why} onClick={() => { if (!G || G.phase === "over" || confirm("في لعبة ماشية. نبدأ لعبة جديدة بدالها؟")) startGame(); }}>بداية اللعبة</button>
     </footer>
   </main>;
+}
+
+// Everything that isn't players or categories, closed until asked for
+function Settings() {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const shut = (e: Event) => { const d = ref.current; if (d && d.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node))) d.open = false; };
+    document.addEventListener("pointerdown", shut); document.addEventListener("keydown", shut);
+    return () => { document.removeEventListener("pointerdown", shut); document.removeEventListener("keydown", shut); };
+  }, []);
+  return <details className="set" ref={ref}><summary className="b quiet">إعدادات</summary><div>
+      <div className="secs" role="group" aria-label="طريقة اللعب"><span>طريقة اللعب</span>{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
+      <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
+      {S.mode === "teams" ? <div className="secs" role="group" aria-label="نقاط الفوز"><span>أول فريق بيوصل</span>{[3, 5, 7].map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => { S.goal = n; setupChanged(); }}>{n}</button>)}</div> : null}
+      <div className="files"><Files /></div></div></details>;
 }
 
 // Says when the page itself is stored on this device

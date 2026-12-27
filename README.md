@@ -74,6 +74,7 @@ Logo categories (`kind: "icon"`) use brand symbols from Simple Icons (CC0), bund
 A territory game that runs on one screen with no server, no phones and no internet. The host enters everything.
 
 - **Portal:** add players, categories, and each category's items. An item is text, a picture or a sound, plus its answer. Dropping files adds them in bulk, with the file name as the answer. Up to 4 items per category can be marked سهل: they open the duel, and the rest follow at random. Each player owns one square and brings one category.
+- **Settings:** the إعدادات button holds the mode (teams by default, or solo), the clock, the winning score, and export/import.
 - **Floor:** a random player challenges a neighbour, and they duel in the neighbour's category. The winner takes all the loser's squares and holds the category that wasn't played. The last owner wins.
 - **Teams:** instead of the floor, two teams. Each round draws a random category (all come up before any repeats), each team sends a player (everyone plays before anyone goes again), and the duel winner's team scores. First to 3, 5 or 7 wins, but never before every player has had a turn. The team that lost starts the next duel.
 - **Duel:** each player has a 30, 45 or 60 second clock. Right (Space) stops the clock, shows the answer and passes the turn. Pass (P) takes 3 seconds off the clock at once, shows the answer, and the same player goes on. Esc pauses, Z undoes the last mark, and holding H peeks at the answer.
