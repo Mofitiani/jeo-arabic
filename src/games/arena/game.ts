@@ -234,7 +234,7 @@ export function mark(ok: boolean) {
   const d = G && G.duel; if (!d || d.state !== "play") return;
   d.prev = snap(d); d.ok = ok; d.state = "show"; d.until = Date.now() + SHOW_MS;
   if (!ok) { d.clocks[d.turn] = Math.max(0, d.clocks[d.turn] - PASS_MS); if (!d.clocks[d.turn]) return finish(d); }
-  ok ? beepSeq([[880, 0, .1], [1320, .09, .18]], "triangle") : beepSeq([[330, 0, .18]], "triangle");
+  ok ? beepSeq([[880, 0, .1], [1320, .09, .18]], "triangle") : beepSeq([[300, 0, .16, .14], [200, .15, .32, .14]], "sawtooth");
   changed();
 }
 export function undo() {
