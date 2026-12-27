@@ -20,11 +20,11 @@ function Score({ big }: { big?: boolean }) {
 }
 // Team mode, between duels: the category is drawn, then each team sends a player
 function Round() {
-  const T = G!.teams!, shown = ui.roll || T.cat, left = waiting(), over = Math.max(...T.score) >= T.goal;
+  const T = G!.teams!, shown = ui.roll || T.cat, left = waiting(), over = T.goal && Math.max(...T.score) >= T.goal, total = G!.cats.length, nth = T.drawn.length + (T.cat ? 0 : 1);
   return <main className="floor round">
     <Score />
-    <div className="draw">{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
-      {T.cat && !ui.roll ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
+    <div className="draw">{T.goal ? null : <p className="nth">{nth === total ? "آخر فئة" : `الفئة ${nth} من ${total}`}</p>}{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
+      {T.cat && !ui.roll && (T.goal || nth < total) ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
     {over ? <p className="note">{left.length ? <>قبل ما نخلّص، لازم الكل يلعب. باقي: <b>{left.map(p => p.name).join("، ")}</b></> : "تعادل! الجولة الجاية بتحسمها"}</p> : null}
     <div className="sides">{([0, 1] as const).map(t => <section key={t} className={"t" + t} aria-label={T.names[t]}><h2>{T.pick[t] ? "جاهز" : T.cat && !ui.roll ? "مين بيبارز؟" : T.names[t]} <small>لعبوا {mates(t).filter(p => T.went.includes(p.id)).length} من {mates(t).length}</small></h2>
       <div>{mates(t).map(p => { const done = T.played.includes(p.id); return <button key={p.id} type="button" data-player={p.id} className="who" aria-pressed={T.pick[t] === p.id} disabled={!T.cat || !!ui.roll || done} onClick={() => send(p.id)}>{p.name}{done ? <small>لعب</small> : null}</button>; })}</div></section>)}</div>

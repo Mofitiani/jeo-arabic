@@ -38,11 +38,12 @@ export type Game = {
 
 const PASS_MS = 3000, SHOW_MS = 1300;
 export const view = createSignal(), clocks = createSignal();
-const GOALS = [3, 5, 7], TEAMS: [string, string] = ["الفريق الأول", "الفريق التاني"];
-export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 3 };
+export const GOALS = [0, 3, 5, 7];   // points to win; 0 plays until every category has been used
+const TEAMS: [string, string] = ["الفريق الأول", "الفريق التاني"];
+export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 0 };
 // fills in what an older save or file doesn't have
 function complete(s: any): Setup {
-  s.mode = s.mode === "teams" ? "teams" : "solo"; if (!GOALS.includes(s.goal)) s.goal = 3;
+  s.mode = s.mode === "teams" ? "teams" : "solo"; if (!GOALS.includes(s.goal)) s.goal = 0;
   s.teams = [0, 1].map(i => Array.isArray(s.teams) && typeof s.teams[i] === "string" ? s.teams[i].slice(0, 24) : TEAMS[i]);
   s.players.forEach((p: any, i: number) => { if (p.team !== 0 && p.team !== 1) p.team = i % 2; });
   return s;
@@ -236,12 +237,18 @@ export const teamOf = (id: string) => pl(id).team;
 export const mates = (t: 0 | 1) => G!.players.filter(p => p.team === t);
 export const waiting = () => G!.players.filter(p => !G!.teams!.went.includes(p.id));
 // A team wins once it has the points, is ahead, and every player on both teams has had a turn
-export function teamsDone() { const T = G!.teams!, [x, y] = T.score; return Math.max(x, y) >= T.goal && x !== y && !waiting().length; }
-// Categories come up once each before any returns
+// With goal 0 it ends, tied or not, once every category has been played.
+export function teamsDone() { const T = G!.teams!, [x, y] = T.score; if (!T.goal) return G!.cats.every(c => T.drawn.includes(c.id)); return Math.max(x, y) >= T.goal && x !== y && !waiting().length; }
+// Also applies to a game already going
+export function setGoal(n: number) { S.goal = n; if (G && G.teams && G.phase !== "over") { G.teams.goal = n; changed(); } setupChanged(); }
+// Categories come up once each before any returns. A category swapped out before its duel goes back in the pool.
 export function drawCat() {
   const T = G && G.teams; if (!T || G!.phase !== "floor") return;
   const all = G!.cats.map(c => c.id); let left = all.filter(c => !T.drawn.includes(c));
+  const swap = T.cat;
+  if (!left.length && !T.goal) { if (!swap) { G!.phase = "over"; changed(); } return; }
   if (!left.length) { T.drawn = T.cat && all.length > 1 ? [T.cat] : []; left = all.filter(c => !T.drawn.includes(c)); }
+  if (swap) T.drawn = T.drawn.filter(c => c !== swap);
   T.cat = null;
   spin(left, id => { T.cat = id; T.drawn.push(id); });
 }
@@ -350,7 +357,7 @@ export function proceed(again: boolean) {
   const T = G.teams;
   if (T ? teamsDone() : alive().length < 2) { G.phase = "over"; beepSeq([[523, 0, .15], [659, .13, .15], [784, .26, .15], [1047, .39, .5]], "triangle"); return changed(); }
   G.phase = "floor";
-  if (T) { T.pick = [null, null]; changed(); return drawCat(); }
+  if (T) { T.pick = [null, null]; T.cat = null; if (T.goal && G.cats.every(c => T.drawn.includes(c.id))) T.drawn = G.cats.length > 1 ? T.drawn.slice(-1) : []; changed(); return drawCat(); }
   G.cur = again ? w : null; changed();
   if (!again) roll();
 }

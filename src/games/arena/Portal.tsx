@@ -1,6 +1,6 @@
 // The floor, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
 import { useEffect, useRef, useState } from "react";
-import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
+import { GOALS, setGoal, S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
 
 // A category shorter than this may run out inside one duel
@@ -9,6 +9,7 @@ const low = () => S.mode === "teams" ? Math.round(S.secs / 2) : 12;
 export default function Portal() {
   const [sel, setSel] = useState<string | null>(S.cats[0] ? S.cats[0].id : null);
   const cat = (sel && catOf(sel)) || S.cats[0], why = blocker();
+  const big = Math.max(...([0, 1] as const).map(t => S.players.filter(p => p.team === t).length)), full = S.cats.filter(c => usable(c).length).length;
   return <main className="portal">
     <header className="ptop">
       <h1 dir="ltr">The floor</h1>
@@ -34,7 +35,7 @@ export default function Portal() {
       <section className="panel wide" aria-label="محتوى الفئة">{cat ? <CatEditor key={cat.id} c={cat} /> : <p className="hint">ابدأ بإضافة فئة، وبعدها بتقدر تحط فيها نصوص وصور وأصوات.</p>}</section>
     </div>
     <footer className="pfoot">
-      <span className="hint">{why}</span>
+      <span className="hint">{why || (S.mode === "teams" && !S.goal && full < big ? `الفئات ${full} وأكبر فريق فيه ${big}: مش الكل رح يلعب` : "")}</span>
       {G ? <button type="button" className="b" onClick={backToGame}>رجوع للعبة الحالية</button> : null}
       <button type="button" className="b main" disabled={!!why} onClick={() => { if (!G || G.phase === "over" || confirm("في لعبة ماشية. نبدأ لعبة جديدة بدالها؟")) startGame(); }}>بداية اللعبة</button>
     </footer>
@@ -52,7 +53,7 @@ function Settings() {
   return <details className="set" ref={ref}><summary className="b quiet">إعدادات</summary><div>
       <div className="secs" role="group" aria-label="طريقة اللعب"><span>طريقة اللعب</span>{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
       <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
-      {S.mode === "teams" ? <div className="secs" role="group" aria-label="نقاط الفوز"><span>أول فريق بيوصل</span>{[3, 5, 7].map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => { S.goal = n; setupChanged(); }}>{n}</button>)}</div> : null}
+      {S.mode === "teams" ? <div className="secs" role="group" aria-label="نهاية اللعبة"><span>نهاية اللعبة</span>{GOALS.map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => setGoal(n)}>{n ? `${n} نقاط` : "كل الفئات"}</button>)}</div> : null}
       <div className="files"><Files /></div></div></details>;
 }
 
