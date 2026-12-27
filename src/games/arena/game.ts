@@ -1,0 +1,298 @@
+// ساحة: a fully offline territory game run from one screen.
+// The host enters players and categories in the portal. Each player owns one square and brings one category.
+// A player challenges a neighbour, they duel in the neighbour's category, and the winner takes all the loser's squares.
+import { createSignal } from "../../shared/hooks";
+import { rid, shuffle, pickOne } from "../../shared/util";
+import { beepSeq } from "../../shared/sound";
+import { getKV, setKV, getMedia, putMedia, delMedia, mediaIds } from "./db";
+
+export type Kind = "text" | "image" | "sound";
+export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string };
+export type Cat = { id: string; name: string; items: Item[] };
+export type Player = { id: string; name: string; cat: string };
+export type Setup = { players: Player[]; cats: Cat[]; secs: number };
+export type Tile = { row: number; x0: number; x1: number; owner: string };
+type Duel = {
+  a: string; b: string; cat: string;                      // challenger, defender, the defender's category
+  deck: string[]; pos: number; turn: string; clocks: Record<string, number>;
+  state: "ready" | "count" | "play" | "show" | "paused";
+  until: number;                                          // end of the countdown or of the answer reveal
+  ok: boolean;                                            // during "show": was it right, or a pass?
+  prev: string | null;                                    // snapshot for undo
+};
+export type Game = {
+  players: Player[]; cats: Cat[]; ms: number;             // copied from the setup at the start, so editing it can't break a game
+  tiles: Tile[]; hold: Record<string, string>;            // squares, and the category each player holds now
+  used: string[]; cur: string | null; phase: "floor" | "duel" | "result" | "over";
+  duel: Duel | null; result: { winner: string; loser: string; answer: string } | null;
+};
+
+const PASS_MS = 3000, SHOW_MS = 1300;
+export const view = createSignal(), clocks = createSignal();
+export let S: Setup = { players: [], cats: [], secs: 45 };
+export let G: Game | null = null;
+export const ui = { page: "portal" as "portal" | "play", ready: false, peek: false, roll: null as string | null, saveError: false };
+
+// ---------- saving ----------
+const failed = () => { ui.saveError = true; view.bump(); };
+export function setupChanged() { setKV("setup", S).catch(failed); view.bump(); }   // saved at once, so closing the page loses nothing
+const saveGame = () => { setKV("game", G).catch(failed); };
+const changed = () => { saveGame(); view.bump(); };
+
+let started = false;
+export async function init() {
+  if (started) return; started = true;
+  try {
+    const s = await getKV("setup"), g = await getKV("game");
+    if (s && Array.isArray(s.players) && Array.isArray(s.cats)) S = s;
+    if (g && g.tiles) {
+      G = g; ui.page = "play";
+      const d = G!.duel; if (d && G!.phase === "duel" && d.state !== "ready") { if (d.state === "show") afterShow(d); d.state = "paused"; }   // a reload pauses
+    }
+    // drop files nothing refers to any more
+    const keep = new Set([...S.cats, ...(G ? G.cats : [])].flatMap(c => c.items.map(i => i.media)));
+    for (const id of await mediaIds()) if (!keep.has(id)) await delMedia(id);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to evict it
+  } catch (e) { ui.saveError = true; }
+  ui.ready = true;
+  addEventListener("pagehide", () => { if (G) saveGame(); });
+  addEventListener("keydown", onKey);
+  addEventListener("keyup", e => { if (e.code === "KeyH") setPeek(false); });
+  addEventListener("blur", () => setPeek(false));
+  setInterval(tick, 100);
+  setInterval(() => { if (G && G.duel && G.duel.state === "play") saveGame(); }, 2000);
+  view.bump();
+}
+
+// ---------- media ----------
+const urls = new Map<string, Promise<string>>();
+export function mediaURL(id: string) {
+  let p = urls.get(id);
+  if (!p) { p = getMedia(id).then(b => b ? URL.createObjectURL(b) : ""); urls.set(id, p); }
+  return p;
+}
+
+// ---------- portal ----------
+export const catOf = (id: string) => S.cats.find(c => c.id === id);
+export function addPlayer(name: string) {
+  const free = S.cats.find(c => !S.players.some(p => p.cat === c.id));
+  S.players.push({ id: rid(), name, cat: free ? free.id : "" }); setupChanged();
+}
+export function removePlayer(id: string) { S.players = S.players.filter(p => p.id !== id); setupChanged(); }
+export function addCat(name: string) {
+  const c = { id: rid(), name, items: [] as Item[] }; S.cats.push(c);
+  const p = S.players.find(x => !x.cat); if (p) p.cat = c.id;
+  setupChanged(); return c.id;
+}
+export function removeCat(id: string) { S.cats = S.cats.filter(c => c.id !== id); S.players.forEach(p => { if (p.cat === id) p.cat = ""; }); setupChanged(); }
+export function addText(c: Cat, text: string, answer: string) { c.items.push({ id: rid(), kind: "text", text, answer }); setupChanged(); }
+export function removeItem(c: Cat, id: string) { c.items = c.items.filter(i => i.id !== id); setupChanged(); }
+
+const plays = (b: Blob) => new Promise<boolean>(ok => {
+  const a = new Audio(), u = URL.createObjectURL(b), done = (r: boolean) => { clearTimeout(t); URL.revokeObjectURL(u); ok(r); };
+  const t = setTimeout(() => done(false), 5000);
+  a.onloadedmetadata = () => done(true); a.onerror = () => done(false); a.preload = "metadata"; a.src = u;
+});
+// Big photos are scaled down to 1600 px so a game with hundreds of them stays light
+async function fitImage(f: Blob): Promise<Blob> {
+  const bmp = await createImageBitmap(f), k = 1600 / Math.max(bmp.width, bmp.height);
+  if (k >= 1) { bmp.close(); return f; }
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return new Promise(ok => c.toBlob(b => ok(b && b.size < f.size ? b : f), "image/webp", .85));
+}
+// Each file becomes an item whose answer starts as the file name. Returns the names of files that can't be used.
+export async function addFiles(c: Cat, files: File[]) {
+  const bad: string[] = [];
+  for (const f of files) {
+    try {
+      const kind: Kind | null = f.type.startsWith("image/") ? "image" : f.type.startsWith("audio/") ? "sound" : null;
+      if (!kind || (kind === "sound" && !(await plays(f)))) throw 0;
+      const blob = kind === "image" && f.type !== "image/svg+xml" && f.type !== "image/gif" ? await fitImage(f) : f;
+      const id = rid() + rid(); await putMedia(id, new Blob([blob], { type: blob.type }));
+      c.items.push({ id: rid(), kind, media: id, answer: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() });
+      setupChanged();
+    } catch (e) { bad.push(f.name); }
+  }
+  return bad;
+}
+export const usable = (c?: Cat) => c ? c.items.filter(i => i.answer.trim() && (i.kind !== "text" || (i.text || "").trim())) : [];
+// Why the game can't start yet ("" when it can)
+export function blocker() {
+  if (S.players.length < 2) return "أقل شي لاعبين اثنين";
+  const p = S.players.find(x => !catOf(x.cat)); if (p) return `${p.name}: ما في فئة`;
+  const e = S.players.find(x => !usable(catOf(x.cat)).length); if (e) return `فئة «${catOf(e.cat)!.name}» فاضية`;
+  return "";
+}
+
+// ---------- export / import: one file with everything, media included ----------
+const toDataURL = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+export async function exportFile() {
+  const parts: string[] = ['{"saha":1,"setup":' + JSON.stringify(S) + ',"media":{'];
+  let first = true;
+  for (const id of new Set(S.cats.flatMap(c => c.items.map(i => i.media)))) {
+    const b = id && await getMedia(id); if (!b) continue;
+    parts.push((first ? "" : ",") + JSON.stringify(id) + ":" + JSON.stringify(await toDataURL(b))); first = false;
+  }
+  parts.push("}}");
+  const a = document.createElement("a"), u = URL.createObjectURL(new Blob(parts, { type: "application/json" }));
+  a.href = u; a.download = "saha-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+const str = (v: any, n = 500) => typeof v === "string" ? v.slice(0, n) : "";
+function dataBlob(u: string) {
+  const m = /^data:([^;,]*)[^,]*;base64,(.*)$/s.exec(u); if (!m || !/^(image|audio)\//.test(m[1])) return null;
+  const bin = atob(m[2]), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: m[1] });
+}
+export async function importFile(f: File) {
+  const j = JSON.parse(await f.text());
+  if (!j || j.saha !== 1 || !j.setup || !Array.isArray(j.setup.players) || !Array.isArray(j.setup.cats)) throw new Error("not a saha file");
+  const map: Record<string, string> = {};                 // media gets new ids, so it can't overwrite what a running game uses
+  for (const [id, u] of Object.entries(j.media || {})) { const b = dataBlob(String(u)); if (b) { map[id] = rid() + rid(); await putMedia(map[id], b); } }
+  const cats: Cat[] = j.setup.cats.map((c: any) => ({ id: str(c.id) || rid(), name: str(c.name), items: (Array.isArray(c.items) ? c.items : [])
+    .filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])))
+    .map((i: any) => i.kind === "text" ? { id: rid(), kind: "text", text: str(i.text, 2000), answer: str(i.answer) } : { id: rid(), kind: i.kind, media: map[i.media], answer: str(i.answer) }) }));
+  const players: Player[] = j.setup.players.map((p: any) => ({ id: rid(), name: str(p.name, 40), cat: cats.some(c => c.id === p.cat) ? p.cat : "" })).filter((p: Player) => p.name);
+  S = { players, cats, secs: [30, 45, 60].includes(j.setup.secs) ? j.setup.secs : 45 };
+  setupChanged();
+}
+
+// ---------- the floor ----------
+export const pl = (id: string) => G!.players.find(p => p.id === id)!;
+export const nm = (id: string) => (pl(id) || { name: "" }).name;
+export const gcat = (id: string) => G!.cats.find(c => c.id === id)!;
+export const count = (id: string) => G!.tiles.filter(t => t.owner === id).length;
+export const alive = () => [...new Set(G!.tiles.map(t => t.owner))];
+// Rows of squares, as square a shape as the number of players allows; a shorter row gets wider squares
+export function layout(ids: string[]): Tile[] {
+  const rows = Math.ceil(ids.length / Math.ceil(Math.sqrt(ids.length))), base = Math.floor(ids.length / rows), extra = ids.length % rows;
+  const out: Tile[] = []; let k = 0;
+  for (let r = 0; r < rows; r++) { const n = base + (r < extra ? 1 : 0); for (let i = 0; i < n; i++) out.push({ row: r, x0: i / n, x1: (i + 1) / n, owner: ids[k++] }); }
+  return out;
+}
+const touch = (a: Tile, b: Tile) => a.row === b.row ? Math.abs(a.x0 - b.x1) < 1e-6 || Math.abs(a.x1 - b.x0) < 1e-6
+  : Math.abs(a.row - b.row) === 1 && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6;
+export const neighbours = (id: string) => [...new Set(G!.tiles.filter(t => t.owner !== id && G!.tiles.some(m => m.owner === id && touch(m, t))).map(t => t.owner))];
+
+export function startGame() {
+  if (blocker()) return;
+  const players: Player[] = JSON.parse(JSON.stringify(S.players)), cats: Cat[] = JSON.parse(JSON.stringify(S.cats)).map((c: Cat) => ({ ...c, items: usable(c) }));
+  G = { players, cats, ms: S.secs * 1000, tiles: layout(shuffle(players.map(p => p.id))), hold: Object.fromEntries(players.map(p => [p.id, p.cat])),
+    used: [], cur: null, phase: "floor", duel: null, result: null };
+  ui.page = "play"; changed();
+}
+export function openPortal() { if (G && G.duel && G.duel.state !== "ready" && G.duel.state !== "paused") pause(); ui.page = "portal"; view.bump(); }
+export function backToGame() { if (G) { ui.page = "play"; view.bump(); } }
+export function endGame() { if (!G) return; G.phase = "over"; G.duel = null; changed(); }
+export function closeGame() { G = null; ui.page = "portal"; changed(); }
+
+export function roll() {
+  if (!G || G.phase !== "floor" || G.cur || ui.roll) return;
+  const ids = alive(); let n = 0;
+  const step = () => {
+    if (!G || G.phase !== "floor") { ui.roll = null; return; }
+    if (n++ < 12) { let x = pickOne(ids); if (x === ui.roll) x = pickOne(ids); ui.roll = x; beepSeq([[420, 0, .04, .05]], "triangle"); view.bump(); setTimeout(step, 60 + n * 12); }
+    else { G.cur = ui.roll || pickOne(ids); ui.roll = null; beepSeq([[660, 0, .12], [990, .1, .2]], "triangle"); changed(); }
+  };
+  step();
+}
+export function challenge(target: string) {
+  if (!G || G.phase !== "floor" || !G.cur || !neighbours(G.cur).includes(target)) return;
+  const a = G.cur, cat = G.hold[target];
+  G.duel = { a, b: target, cat, deck: [], pos: 0, turn: a, clocks: { [a]: G.ms, [target]: G.ms }, state: "ready", until: 0, ok: false, prev: null };
+  G.phase = "duel"; changed();
+}
+
+// ---------- the duel ----------
+// Unused items first; if the category runs out, all of it goes round again
+function deal(d: Duel) {
+  const all = gcat(d.cat).items.map(i => i.id), fresh = all.filter(i => !G!.used.includes(i)), last = d.deck[d.deck.length - 1];
+  let next = shuffle(fresh.length ? fresh : all);
+  if (next.length > 1 && next[0] === last) next = [...next.slice(1), next[0]];
+  d.deck.push(...next);
+}
+export const item = () => { const d = G!.duel!; return gcat(d.cat).items.find(i => i.id === d.deck[d.pos]); };
+function seen() { const i = item(); if (i && !G!.used.includes(i.id)) G!.used.push(i.id); }
+export const rival = (d: Duel, id: string) => id === d.a ? d.b : d.a;
+export function begin() {
+  const d = G && G.duel; if (!d || d.state !== "ready") return;
+  deal(d); d.state = "count"; d.until = Date.now() + 3000; lastN = 0; changed();
+}
+export function cancelDuel() { const d = G && G.duel; if (d && d.state === "ready") { G!.duel = null; G!.phase = "floor"; changed(); } }
+function afterShow(d: Duel) { d.pos++; if (d.pos >= d.deck.length) deal(d); if (d.ok) d.turn = rival(d, d.turn); seen(); }
+const snap = (d: Duel) => JSON.stringify({ clocks: d.clocks, turn: d.turn, pos: d.pos });
+// Right: the clock stops while the answer shows, then the other player is up. Pass: the clock keeps running for those 3 seconds.
+export function mark(ok: boolean) {
+  const d = G && G.duel; if (!d || d.state !== "play") return;
+  d.prev = snap(d); d.ok = ok; d.state = "show"; d.until = Date.now() + (ok ? SHOW_MS : PASS_MS); last = Date.now();
+  ok ? beepSeq([[880, 0, .1], [1320, .09, .18]], "triangle") : beepSeq([[330, 0, .18]], "triangle");
+  changed();
+}
+export function undo() {
+  const d = G && G.duel; if (!d || !d.prev) return;
+  Object.assign(d, JSON.parse(d.prev)); d.prev = null; d.state = "paused"; changed();
+}
+export function pause() {
+  const d = G && G.duel; if (!d) return;
+  if (d.state === "paused") { d.state = "play"; last = Date.now(); }
+  else if (d.state === "play") d.state = "paused";
+  else if (d.state === "show") { afterShow(d); d.state = "paused"; }
+  else if (d.state === "count") { seen(); d.state = "paused"; }
+  else return;
+  changed();
+}
+export function setPeek(on: boolean) { if (ui.peek !== on) { ui.peek = on; view.bump(); } }
+
+let last = 0, lastN = 0, doneAt = 0;
+function tick() {
+  const d = G && G.phase === "duel" ? G.duel : null; if (!d) return;
+  const now = Date.now();
+  if (d.state === "count") {
+    const n = Math.ceil((d.until - now) / 1000);
+    if (n <= 0) { d.state = "play"; last = now; seen(); beepSeq([[1046, 0, .3]], "triangle"); return changed(); }
+    if (n !== lastN) { lastN = n; beepSeq([[620, 0, .09, .07]], "triangle"); clocks.bump(); }
+    return;
+  }
+  if (d.state === "play" || (d.state === "show" && !d.ok)) {
+    d.clocks[d.turn] = Math.max(0, d.clocks[d.turn] - (now - last)); last = now;
+    if (!d.clocks[d.turn]) return finish(d);
+    clocks.bump();
+  }
+  if (d.state === "show" && now >= d.until) { afterShow(d); d.state = "play"; last = now; changed(); }
+}
+// Time's up: the winner takes every square the loser had. The category just played is spent, so the winner holds the other one.
+function finish(d: Duel) {
+  const loser = d.turn, winner = rival(d, loser), i = item(); doneAt = Date.now();
+  beepSeq([[260, 0, .3, .14], [174, .22, .5, .14]], "sawtooth");
+  G!.tiles.forEach(t => { if (t.owner === loser) t.owner = winner; });
+  G!.hold[winner] = G!.hold[d.a];
+  G!.result = { winner, loser, answer: i ? i.answer : "" }; G!.duel = null; G!.phase = "result"; ui.peek = false; changed();
+}
+// After a result: the winner challenges again, or the next challenger is drawn
+export function proceed(again: boolean) {
+  if (!G || G.phase !== "result") return;
+  const w = G.result!.winner; G.result = null;
+  if (alive().length < 2) { G.phase = "over"; beepSeq([[523, 0, .15], [659, .13, .15], [784, .26, .15], [1047, .39, .5]], "triangle"); return changed(); }
+  G.phase = "floor"; G.cur = again ? w : null; changed();
+  if (!again) roll();
+}
+
+function onKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement;
+  if (ui.page !== "play" || !G || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (t && t.closest && t.closest("input, select, textarea"))) return;
+  const k = e.code, go = (f: () => void) => { e.preventDefault(); f(); }, main = k === "Enter" || k === "NumpadEnter" || k === "Space";
+  // a focused button keeps its own Enter / Space, except in the duel, where the keys always judge
+  if (main && G.phase !== "duel" && t && t.closest && t.closest("button, a")) return;
+  if (G.phase === "floor" && main && !G.cur) return go(roll);
+  if (G.phase === "result" && main) return go(() => { if (Date.now() - doneAt > 1000) proceed(true); });   // a late "right" press must not skip the result
+  const d = G.duel; if (G.phase !== "duel" || !d) return;
+  if (d.state === "ready") { if (main) go(begin); else if (k === "Escape") go(cancelDuel); return; }
+  if (k === "Space") return go(() => d.state === "paused" ? pause() : mark(true));
+  if (k === "KeyP") return go(() => mark(false));
+  if (k === "Escape") return go(pause);
+  if (k === "KeyZ") return go(undo);
+  if (k === "KeyH") return go(() => setPeek(true));
+}
+
+if (import.meta.env.MODE === "test") Object.assign(window, { __saha: { get S() { return S; }, get G() { return G; }, ui, neighbours, layout, count } });

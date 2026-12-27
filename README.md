@@ -1,10 +1,11 @@
-# جيو! و مبارزة
+# جيو! و مبارزة و ساحة
 
-Two Arabic party games played in one room, with a TV (or laptop) as the host screen and phones as controllers. The site opens on a main screen with two buttons, one per game:
+Three Arabic party games played in one room, with a TV (or laptop) as the host screen. جيو! and مبارزة use phones as controllers; ساحة runs on one screen with no internet. The site opens on a main screen with a button per game:
 
 - `/`: main screen (pick a game)
 - `/jeo`: جيو! (phones join at `/jeo?room=CODE`)
 - `/duel`: مبارزة (phones join at `/duel?room=CODE`)
+- `/arena`: ساحة (one screen, no phones, offline)
 
 Old links (`/duel.html`, `/?room=CODE`) redirect to the new paths.
 
@@ -21,16 +22,17 @@ npm run build:test   # build where phones and TV talk over BroadcastChannel (for
 
 ```
 src/
-  App.tsx                 path switch: menu / جيو! / مبارزة (each a full page load)
+  App.tsx                 path switch: menu / جيو! / مبارزة / ساحة (each a full page load)
   menu/                   main screen
   shared/                 realtime link (Supabase broadcast), answer matching, sounds, QR, hooks
   games/jeo/              data.js (question bank), copy.ts (all on-screen text, m/f forms),
                           host.ts (TV game logic), HostView.tsx, player.ts, PlayerView.tsx, jeo.css
   games/duel/             data.js (categories), icons.js (logo symbols), pics.tsx (pictures),
                           host.ts (TV game logic), HostView.tsx, player.ts, PlayerView.tsx, duel.css
+  games/arena/            game.ts (rules, portal data, export/import), db.ts (IndexedDB), Portal.tsx, Play.tsx, arena.css
 ```
 
-Each game's TV logic lives in plain TypeScript (`host.ts`): the TV holds the game state, phones send events, and the TV broadcasts the state. The React views only render it.
+Each phone game's TV logic lives in plain TypeScript (`host.ts`): the TV holds the game state, phones send events, and the TV broadcasts the state. The React views only render it.
 
 ## جيو!
 
@@ -65,3 +67,13 @@ A second game on the same site: a 1v1 picture duel, played in one room with the 
 `src/games/duel/data.js` holds the categories, items and difficulty levels. Flags come from flag-icons (MIT) and other pictures from Twemoji (CC BY 4.0); credits are shown in the lobby.
 
 Logo categories (`kind: "icon"`) use brand symbols from Simple Icons (CC0), bundled in `src/games/duel/icons.js`; each was checked by eye to show no brand name. Character categories (`kind: "file"`) use pictures checked by eye and pinned to exact Wikipedia file names in `DUEL_FILES`. Other photo categories store only English Wikipedia article titles: for `kind: "item"` the TV looks up the article's Wikidata item and uses its Commons photo (P18) or map (P242). Photos are fetched at game time and remembered in the TV's browser storage; no photos are stored in this repo or on the site.
+
+## ساحة
+
+A territory game that runs on one screen with no server, no phones and no internet. The host enters everything.
+
+- **Portal:** add players, categories, and each category's items. An item is text, a picture or a sound, plus its answer. Dropping files adds them in bulk, with the file name as the answer. Each player owns one square and brings one category.
+- **Floor:** a random player challenges a neighbour, and they duel in the neighbour's category. The winner takes all the loser's squares and holds the category that wasn't played. The last owner wins.
+- **Duel:** each player has a 30, 45 or 60 second clock. Right (Space) stops the clock, shows the answer and passes the turn. Pass (P) shows the answer for 3 seconds while the clock runs. Esc pauses, Z undoes the last mark, and holding H peeks at the answer.
+- **Storage:** players, categories, media and the game in progress stay in the browser's IndexedDB. تنزيل نسخة saves everything to one file and فتح ملف loads it, on any device.
+- **Offline:** opening `/arena` once while online installs a service worker (`/sw.js`, generated in `vite.config.ts`) that keeps the site's files on the device. The portal shows ✓ جاهزة بدون إنترنت when that's done. The Alexandria font is bundled for the same reason.

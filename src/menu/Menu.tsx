@@ -10,6 +10,7 @@ export default function Menu() {
       <nav className="games" aria-label="الألعاب">
         <a className="game" href="/jeo"><b>جيو!</b><span>لوح أسئلة بفئات، أزرار على التلفونات، ورهانات</span></a>
         <a className="game dark" href="/duel"><b>مبارزة</b><span>واحد ضد واحد بالصور، ساعتين، واللي بيربح بيضل</span></a>
+        <a className="game navy" href="/arena"><b>ساحة</b><span>فئاتكم إنتو، شاشة وحدة، بدون إنترنت</span></a>
       </nav>
     </main>
   );

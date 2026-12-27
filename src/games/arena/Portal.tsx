@@ -1,0 +1,92 @@
+// ساحة, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
+import { useEffect, useRef, useState } from "react";
+import { S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
+import { useMedia } from "./Media";
+
+const LOW = 12;   // a category this short may repeat items inside one duel
+
+export default function Portal() {
+  const [sel, setSel] = useState<string | null>(S.cats[0] ? S.cats[0].id : null);
+  const cat = (sel && catOf(sel)) || S.cats[0], why = blocker();
+  return <main className="portal">
+    <header className="ptop">
+      <h1>ساحة</h1>
+      <Offline />
+      <nav><Files /><a className="b quiet" href="/">القائمة</a></nav>
+    </header>
+    <div className="cols">
+      <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
+        <AddOne label="اسم اللاعب" onAdd={addPlayer} />
+        <ul className="list">{S.players.map(p => <li key={p.id}>
+          <input aria-label="اسم اللاعب" value={p.name} maxLength={24} onChange={e => { p.name = e.target.value; setupChanged(); }} />
+          <select aria-label={"فئة " + p.name} value={p.cat} onChange={e => { p.cat = e.target.value; setupChanged(); }}>
+            <option value="">اختيار فئة</option>{S.cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <button type="button" className="x" aria-label={"حذف " + p.name} onClick={() => removePlayer(p.id)}>✕</button></li>)}</ul>
+        {!S.players.length ? <p className="hint">كل لاعب بياخد مربّع على الساحة وفئة وحدة.</p> : null}
+      </section>
+      <section className="panel" aria-label="الفئات"><h2>الفئات <i>{S.cats.length}</i></h2>
+        <AddOne label="اسم الفئة" onAdd={n => setSel(addCat(n))} />
+        <ul className="list cats">{S.cats.map(c => <li key={c.id}><button type="button" className="pick" aria-pressed={cat === c} onClick={() => setSel(c.id)}><span>{c.name}</span><i>{usable(c).length}</i></button></li>)}</ul>
+      </section>
+      <section className="panel wide" aria-label="محتوى الفئة">{cat ? <CatEditor key={cat.id} c={cat} /> : <p className="hint">ابدأ بإضافة فئة، وبعدها بتقدر تحط فيها نصوص وصور وأصوات.</p>}</section>
+    </div>
+    <footer className="pfoot">
+      <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
+      <span className="hint">{why}</span>
+      {G ? <button type="button" className="b" onClick={backToGame}>رجوع للعبة الحالية</button> : null}
+      <button type="button" className="b main" disabled={!!why} onClick={() => { if (!G || G.phase === "over" || confirm("في لعبة ماشية. نبدأ لعبة جديدة بدالها؟")) startGame(); }}>بداية اللعبة</button>
+    </footer>
+  </main>;
+}
+
+// Says when the page itself is stored on this device
+function Offline() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { if (import.meta.env.PROD && "serviceWorker" in navigator) navigator.serviceWorker.ready.then(() => setOn(true)); }, []);
+  return on ? <span className="off">✓ جاهزة بدون إنترنت</span> : null;
+}
+
+function AddOne({ label, onAdd }: { label: string; onAdd: (v: string) => void }) {
+  const [v, setV] = useState("");
+  return <form className="add" onSubmit={e => { e.preventDefault(); const t = v.trim(); if (t) { onAdd(t); setV(""); } }}>
+    <input aria-label={label} placeholder={label} maxLength={40} value={v} onChange={e => setV(e.target.value)} /><button type="submit" className="b">إضافة</button></form>;
+}
+
+function Files() {
+  const ref = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(""), [msg, setMsg] = useState("");
+  const load = async (f?: File) => {
+    if (!f || ((S.players.length || S.cats.length) && !confirm("الملف رح يحل محل اللاعبين والفئات الموجودين هلّأ. نكمّل؟"))) return;
+    setBusy("in"); setMsg(""); try { await importFile(f); } catch (e) { setMsg("ما قدرنا نفتح هالملف. لازم يكون ملف منزّل من ساحة."); } setBusy("");
+  };
+  const save = async () => { setBusy("out"); setMsg(""); try { await exportFile(); } catch (e) { setMsg("ما قدرنا نجهّز الملف."); } setBusy(""); };
+  return <>{msg ? <span className="bad" role="alert">{msg}</span> : null}
+    <input ref={ref} type="file" accept=".json,application/json" hidden onChange={e => { load(e.target.files?.[0]); e.target.value = ""; }} />
+    <button type="button" className="b quiet" disabled={!!busy} onClick={() => ref.current?.click()}>{busy === "in" ? "لحظة…" : "فتح ملف"}</button>
+    <button type="button" className="b quiet" disabled={!!busy || !(S.cats.length || S.players.length)} onClick={save}>{busy === "out" ? "لحظة…" : "تنزيل نسخة"}</button></>;
+}
+
+function CatEditor({ c }: { c: Cat }) {
+  const ref = useRef<HTMLInputElement>(null), q = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(""), [ans, setAns] = useState(""), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string[]>([]);
+  const files = async (l: FileList | null) => { const a = [...(l || [])]; if (!a.length) return; setBusy(true); setBad(await addFiles(c, a)); setBusy(false); };
+  const n = usable(c).length;
+  return <div className={"editor" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={e => { e.preventDefault(); setOver(false); files(e.dataTransfer.files); }}>
+    <div className="ehead"><input className="cname" aria-label="اسم الفئة" value={c.name} maxLength={40} onChange={e => { c.name = e.target.value; setupChanged(); }} />
+      <button type="button" className="b quiet" onClick={() => { if (!c.items.length || confirm(`حذف فئة «${c.name}» مع ${c.items.length} عنصر؟`)) removeCat(c.id); }}>حذف الفئة</button></div>
+    <div className="drop"><input ref={ref} type="file" accept="image/*,audio/*" multiple hidden onChange={e => { const l = e.target.files; files(l).then(() => { if (ref.current) ref.current.value = ""; }); }} />
+      <button type="button" className="b" disabled={busy} onClick={() => ref.current?.click()}>{busy ? "عم نضيف…" : "إضافة صور أو أصوات"}</button><span className="hint">أو اسحب الملفات لهون. اسم الملف بيصير الجواب.</span></div>
+    <form className="add two" onSubmit={e => { e.preventDefault(); if (!text.trim() || !ans.trim()) return; addText(c, text.trim(), ans.trim()); setText(""); setAns(""); q.current?.focus(); }}>
+      <input ref={q} aria-label="النص" placeholder="نص أو سؤال" value={text} onChange={e => setText(e.target.value)} /><input aria-label="الجواب" placeholder="الجواب" value={ans} onChange={e => setAns(e.target.value)} /><button type="submit" className="b">إضافة</button></form>
+    {bad.length ? <p className="bad" role="alert">ما زبطت هالملفات: {bad.join("، ")}. جرّب JPG أو PNG للصور، وMP3 للأصوات.</p> : null}
+    {n && n < LOW ? <p className="hint">في {n} بس. مع أقل من {LOW} ممكن تتكرّر بنفس الجولة.</p> : null}
+    <ul className="items">{c.items.map(i => <Row key={i.id} c={c} i={i} />)}</ul>
+  </div>;
+}
+function Row({ c, i }: { c: Cat; i: Item }) {
+  const url = useMedia(i.media);
+  return <li className={i.answer.trim() ? "" : "need"}>
+    <div className="prev">{i.kind === "text" ? <input aria-label="النص" value={i.text} onChange={e => { i.text = e.target.value; setupChanged(); }} />
+      : url === null ? <span className="bad">الملف ناقص</span> : !url ? null : i.kind === "image" ? <img src={url} alt="" loading="lazy" /> : <audio src={url} controls preload="none" />}</div>
+    <input aria-label="الجواب" placeholder="الجواب" value={i.answer} onChange={e => { i.answer = e.target.value; setupChanged(); }} />
+    <button type="button" className="x" aria-label={"حذف " + i.answer} onClick={() => removeItem(c, i.id)}>✕</button></li>;
+}

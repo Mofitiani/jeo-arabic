@@ -1,0 +1,78 @@
+// ساحة, the game screen: the floor of squares, the duel, and results
+import { useEffect, useRef } from "react";
+import { G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { useSignal } from "../../shared/hooks";
+import { secs } from "../../shared/util";
+import { useMedia } from "./Media";
+
+export default function Play() {
+  useSignal(view);
+  if (!G) return null;
+  return G.phase === "duel" && G.duel ? <Duel /> : G.phase === "result" ? <Result /> : G.phase === "over" ? <Over /> : <Floor />;
+}
+const squares = (n: number) => n === 1 ? "مربّع واحد" : n === 2 ? "مربّعين" : n <= 10 ? n + " مربّعات" : n + " مربّع";
+
+function Floor() {
+  const g = G!, near = g.cur ? neighbours(g.cur) : [], rows = [...new Set(g.tiles.map(t => t.row))];
+  return <main className="floor">
+    <header className="ftop"><h1>{g.cur ? <><b>{nm(g.cur)}</b>، مين الخصم؟</> : ui.roll ? "…" : "الدور على مين؟"}</h1>
+      {!g.cur ? <button type="button" className="b main" disabled={!!ui.roll} onClick={roll}>اختيار عشوائي</button> : null}</header>
+    <div className="grid">{rows.map(r => <div className="frow" key={r}>{g.tiles.map((t, i) => t.row !== r ? null : (() => {
+      const mine = t.owner === (ui.roll || g.cur), can = near.includes(t.owner), next = g.tiles[i + 1];
+      // squares with the same owner run together: no line between them
+      const j = (next && next.row === r && next.owner === t.owner ? " jn" : "") + (g.tiles.some(o => o.row === r + 1 && o.owner === t.owner && o.x0 === t.x0 && o.x1 === t.x1) ? " jb" : "");
+      return <button type="button" key={i} className={"tile" + j + (mine ? " cur" : can ? " can" : g.cur ? " dim" : "")} disabled={!can} data-owner={t.owner} onClick={() => challenge(t.owner)}>
+        <b>{nm(t.owner)}</b><span>{gcat(g.hold[t.owner]).name}</span></button>;
+    })())}</div>)}</div>
+    <footer className="ffoot"><button type="button" className="b quiet" onClick={openPortal}>اللاعبين والفئات</button><button type="button" className="b quiet" onClick={() => { if (confirm("ننهي اللعبة ونشوف الترتيب؟")) endGame(); }}>إنهاء اللعبة</button></footer>
+  </main>;
+}
+
+function Clock({ id }: { id: string }) {
+  useSignal(clocks);
+  const d = G!.duel!, ms = d.clocks[id], on = d.turn === id && d.state !== "ready";
+  return <div className={"clock" + (on ? " on" : "") + (ms < 10000 ? " low" : "")}><b>{nm(id)}</b><span className="t" dir="ltr">{secs(ms)}</span><i><u style={{ width: 100 * ms / G!.ms + "%" }}></u></i></div>;
+}
+function Counter() { useSignal(clocks); return <div className="big count" role="status">{Math.max(1, Math.ceil((G!.duel!.until - Date.now()) / 1000))}</div>; }
+
+function Duel() {
+  const d = G!.duel!, i = item(), cat = gcat(d.cat).name, live = d.state === "play" || d.state === "show";
+  return <main className="duel">
+    <div className="dtop"><Clock id={d.a} /><h1>{cat}</h1><Clock id={d.b} /></div>
+    <div className="stage">
+      {d.state === "ready" ? <div className="ready"><p>{nm(d.a)} <span>ضد</span> {nm(d.b)}</p><small>البداية مع {nm(d.a)}</small><button type="button" className="b main" autoFocus onClick={begin}>يلا</button></div>
+        : d.state === "count" ? <Counter /> : d.state === "paused" ? <div className="big">وقفة</div> : null}
+      {live && i ? <Show key={d.pos + i.id} i={i} on={d.state === "play"} /> : null}
+    </div>
+    <div className={"ans" + (d.state === "show" ? d.ok ? " ok" : " no" : "")} aria-live="polite">{i && d.state === "show" ? i.answer : i && ui.peek && d.state === "play" ? <small>{i.answer}</small> : null}</div>
+    <footer className="dfoot">{d.state === "ready" ? <button type="button" className="b quiet" onClick={cancelDuel}>رجوع</button> : <>
+      <button type="button" className="b main" disabled={d.state !== "play"} onClick={() => mark(true)}>صح <kbd>Space</kbd></button>
+      <button type="button" className="b" disabled={d.state !== "play"} onClick={() => mark(false)}>تمرير <kbd>P</kbd></button>
+      <button type="button" className="b quiet" disabled={d.state === "count"} onClick={pause}>{d.state === "paused" ? "متابعة" : "وقفة"} <kbd>Esc</kbd></button>
+      <button type="button" className="b quiet" disabled={!d.prev} onClick={undo}>تراجع <kbd>Z</kbd></button>
+      <button type="button" className="b quiet" disabled={d.state !== "play"} onPointerDown={() => { ui.peek = true; view.bump(); }} onPointerUp={() => { ui.peek = false; view.bump(); }} onPointerLeave={() => { if (ui.peek) { ui.peek = false; view.bump(); } }}>الجواب <kbd>H</kbd></button></>}</footer>
+  </main>;
+}
+function Show({ i, on }: { i: Item; on: boolean }) {
+  const url = useMedia(i.media), a = useRef<HTMLAudioElement>(null);
+  useEffect(() => { const x = a.current; if (!x) return; if (on) x.play().catch(() => {}); else x.pause(); }, [on, url]);
+  if (i.kind === "text") return <p className={"txt" + ((i.text || "").length > 60 ? " long" : "")}>{i.text}</p>;
+  if (url === null) return <p className="txt long">الملف ناقص</p>;
+  if (!url) return null;
+  if (i.kind === "image") return <img className="pic" src={url} alt="" />;
+  return <div className="snd"><audio ref={a} src={url} preload="auto" /><button type="button" className="b" onClick={() => { const x = a.current; if (x) { x.currentTime = 0; x.play().catch(() => {}); } }}>من الأول</button></div>;
+}
+
+function Result() {
+  const r = G!.result!, end = alive().length < 2;
+  return <main className="res"><p>خلص وقت {nm(r.loser)}{r.answer ? <> · الجواب: <b>{r.answer}</b></> : null}</p>
+    <h1>{nm(r.winner)}</h1><p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>
+    <div className="btns">{end ? <button type="button" className="b main" autoFocus onClick={() => proceed(true)}>النتيجة</button> : <>
+      <button type="button" className="b main" onClick={() => proceed(true)}>تحدّي جديد</button><button type="button" className="b" onClick={() => proceed(false)}>لاعب عشوائي</button></>}</div></main>;
+}
+function Over() {
+  const rank = alive().map(id => ({ id, n: count(id) })).sort((a, b) => b.n - a.n), top = rank.filter(r => r.n === rank[0].n);
+  return <main className="res"><p>{top.length > 1 ? "تعادل" : rank.length > 1 ? "أكبر مساحة" : "الساحة كلها لـ"}</p><h1>{top.map(t => nm(t.id)).join(" و")}</h1>
+    {rank.length > 1 ? <ol>{rank.map(r => <li key={r.id}><span>{nm(r.id)}</span><i>{squares(r.n)}</i></li>)}</ol> : null}
+    <div className="btns"><button type="button" className="b main" disabled={!!blocker()} onClick={startGame}>لعبة جديدة</button><button type="button" className="b" onClick={closeGame}>اللاعبين والفئات</button></div></main>;
+}
