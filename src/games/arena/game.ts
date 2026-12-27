@@ -218,6 +218,13 @@ export function startGame() {
 export function openPortal() { if (G && G.duel && G.duel.state !== "ready" && G.duel.state !== "paused") pause(); ui.page = "portal"; view.bump(); }
 export function backToGame() { if (G) { ui.page = "play"; view.bump(); } }
 export function endGame() { if (!G) return; G.phase = "over"; G.duel = null; changed(); }
+// A finished team game can go on through the categories nobody has played yet, with its score
+export const unplayed = () => G!.cats.filter(c => !c.items.some(i => G!.used.includes(i.id)));
+export function playOn() {
+  const T = G && G.teams, left = T ? unplayed().map(c => c.id) : []; if (!T || G!.phase !== "over" || !left.length) return;
+  T.drawn = G!.cats.map(c => c.id).filter(c => !left.includes(c)); T.cat = null; T.pick = [null, null]; G!.phase = "floor"; G!.result = null;
+  setGoal(0); drawCat();
+}
 export function closeGame() { G = null; ui.page = "portal"; changed(); }
 
 // Runs a highlight over the ids and settles on one of them at random

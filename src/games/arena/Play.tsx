@@ -1,6 +1,6 @@
 // The floor, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
-import { waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { unplayed, playOn, waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";
 import { secs } from "../../shared/util";
 import { useMedia } from "./Media";
@@ -32,9 +32,9 @@ function Round() {
   </main>;
 }
 function TeamsOver() {
-  const T = G!.teams!, [x, y] = T.score;
+  const T = G!.teams!, [x, y] = T.score, left = unplayed().length;
   return <main className="res"><p>{x === y ? "تعادل" : "الفريق الفائز"}</p>{x === y ? null : <h1>{T.names[x > y ? 0 : 1]}</h1>}<Score big />
-    <div className="btns"><button type="button" className="b main" disabled={!!blocker()} onClick={startGame}>لعبة جديدة</button><button type="button" className="b" onClick={closeGame}>اللاعبين والفئات</button></div></main>;
+    <div className="btns">{left ? <button type="button" className="b main" onClick={playOn}>نكمّل باقي الفئات ({left})</button> : null}<button type="button" className={"b" + (left ? "" : " main")} disabled={!!blocker()} onClick={() => { if (!left || confirm("نبدأ من الصفر؟ النتيجة الحالية رح تنمحى.")) startGame(); }}>لعبة جديدة</button><button type="button" className="b" onClick={() => { if (!left || confirm("نسكّر هاللعبة؟ النتيجة الحالية رح تنمحى.")) closeGame(); }}>اللاعبين والفئات</button></div></main>;
 }
 
 function Floor() {
