@@ -1,6 +1,6 @@
 // ساحة, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
-import { drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";
 import { secs } from "../../shared/util";
 import { useMedia } from "./Media";
@@ -20,12 +20,13 @@ function Score({ big }: { big?: boolean }) {
 }
 // Team mode, between duels: the category is drawn, then each team sends a player
 function Round() {
-  const T = G!.teams!, shown = ui.roll || T.cat;
+  const T = G!.teams!, shown = ui.roll || T.cat, left = waiting(), over = Math.max(...T.score) >= T.goal;
   return <main className="floor round">
     <Score />
     <div className="draw">{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
       {T.cat && !ui.roll ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
-    <div className="sides">{([0, 1] as const).map(t => <section key={t} className={"t" + t} aria-label={T.names[t]}><h2>{T.pick[t] ? "جاهز" : T.cat && !ui.roll ? "مين بيبارز؟" : T.names[t]}</h2>
+    {over ? <p className="note">{left.length ? <>قبل ما نخلّص، لازم الكل يلعب. باقي: <b>{left.map(p => p.name).join("، ")}</b></> : "تعادل! الجولة الجاية بتحسمها"}</p> : null}
+    <div className="sides">{([0, 1] as const).map(t => <section key={t} className={"t" + t} aria-label={T.names[t]}><h2>{T.pick[t] ? "جاهز" : T.cat && !ui.roll ? "مين بيبارز؟" : T.names[t]} <small>لعبوا {mates(t).filter(p => T.went.includes(p.id)).length} من {mates(t).length}</small></h2>
       <div>{mates(t).map(p => { const done = T.played.includes(p.id); return <button key={p.id} type="button" data-player={p.id} className="who" aria-pressed={T.pick[t] === p.id} disabled={!T.cat || !!ui.roll || done} onClick={() => send(p.id)}>{p.name}{done ? <small>لعب</small> : null}</button>; })}</div></section>)}</div>
     <End />
   </main>;
@@ -88,7 +89,7 @@ function Show({ i, on }: { i: Item; on: boolean }) {
 }
 
 function Result() {
-  const r = G!.result!, T = G!.teams, end = T ? T.score.some(n => n >= T.goal) : alive().length < 2;
+  const r = G!.result!, T = G!.teams, end = T ? teamsDone() : alive().length < 2;
   return <main className="res"><p>خلص وقت {nm(r.loser)}{r.answer ? <> · الجواب: <b>{r.answer}</b></> : null}</p>
     <h1>{nm(r.winner)}</h1>{T ? <><p className="n">نقطة · {T.names[teamOf(r.winner)]}</p><Score /></> : <p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>}
     <div className="btns">{end ? <button type="button" className="b main" autoFocus onClick={() => proceed(true)}>النتيجة</button> : T ? <button type="button" className="b main" onClick={() => proceed(true)}>الجولة الجاية</button> : <>

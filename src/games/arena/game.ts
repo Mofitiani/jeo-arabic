@@ -15,7 +15,8 @@ export type Setup = { players: Player[]; cats: Cat[]; secs: number; mode: "solo"
 type Teams = {
   names: [string, string]; goal: number; score: [number, number];
   cat: string | null; drawn: string[];                    // this round's category, and those already drawn
-  pick: [string | null, string | null]; played: string[]; // who steps up, and who has had a turn
+  pick: [string | null, string | null]; played: string[]; // who steps up, and who has gone since their team last started over
+  went: string[];                                         // everyone who has had at least one turn
   first: 0 | 1;                                           // the team that starts the next duel
 };
 export type Tile = { row: number; x0: number; x1: number; owner: string };
@@ -62,7 +63,7 @@ export async function init() {
     const s = await getKV("setup"), g = await getKV("game");
     if (s && Array.isArray(s.players) && Array.isArray(s.cats)) S = complete(s);
     if (g && (g.tiles || g.teams)) {
-      G = g; ui.page = "play";
+      G = g; ui.page = "play"; if (G!.teams && !G!.teams.went) G!.teams.went = [...G!.teams.played];
       const d = G!.duel; if (d && G!.phase === "duel" && d.state !== "ready") { if (d.state === "show") afterShow(d); d.state = "paused"; }   // a reload pauses
     }
     // drop files nothing refers to any more
@@ -206,7 +207,7 @@ export function startGame() {
   const players: Player[] = JSON.parse(JSON.stringify(S.players)), cats: Cat[] = JSON.parse(JSON.stringify(S.cats)).map((c: Cat) => ({ ...c, items: usable(c) }));
   if (S.mode === "teams") {
     G = { players, cats: cats.filter(c => c.items.length), ms: S.secs * 1000, tiles: [], hold: {}, used: [], cur: null, phase: "floor", duel: null, result: null,
-      teams: { names: S.teams.map((n, i) => n.trim() || TEAMS[i]) as [string, string], goal: S.goal, score: [0, 0], cat: null, drawn: [], pick: [null, null], played: [], first: pickOne([0, 1] as const) } };
+      teams: { names: S.teams.map((n, i) => n.trim() || TEAMS[i]) as [string, string], goal: S.goal, score: [0, 0], cat: null, drawn: [], pick: [null, null], played: [], went: [], first: pickOne([0, 1] as const) } };
     ui.page = "play"; return changed();
   }
   G = { players, cats, ms: S.secs * 1000, tiles: layout(shuffle(players.map(p => p.id))), hold: Object.fromEntries(players.map(p => [p.id, p.cat])),
@@ -233,6 +234,9 @@ export function roll() { if (G && !G.teams && G.phase === "floor" && !G.cur) spi
 // ---------- teams ----------
 export const teamOf = (id: string) => pl(id).team;
 export const mates = (t: 0 | 1) => G!.players.filter(p => p.team === t);
+export const waiting = () => G!.players.filter(p => !G!.teams!.went.includes(p.id));
+// A team wins once it has the points, is ahead, and every player on both teams has had a turn
+export function teamsDone() { const T = G!.teams!, [x, y] = T.score; return Math.max(x, y) >= T.goal && x !== y && !waiting().length; }
 // Categories come up once each before any returns
 export function drawCat() {
   const T = G && G.teams; if (!T || G!.phase !== "floor") return;
@@ -324,7 +328,7 @@ function finish(d: Duel) {
   const T = G!.teams;
   if (T) {
     T.score[teamOf(winner)]++; T.first = teamOf(loser);    // the team that lost starts the next duel
-    for (const id of [winner, loser]) { T.played.push(id); const m = mates(teamOf(id)).map(p => p.id); if (m.every(x => T.played.includes(x))) T.played = T.played.filter(x => !m.includes(x)); }
+    for (const id of [winner, loser]) { T.played.push(id); if (!T.went.includes(id)) T.went.push(id); const m = mates(teamOf(id)).map(p => p.id); if (m.every(x => T.played.includes(x))) T.played = T.played.filter(x => !m.includes(x)); }
   } else {
     G!.tiles.forEach(t => { if (t.owner === loser) t.owner = winner; });
     G!.hold[winner] = G!.hold[d.a];
@@ -336,7 +340,7 @@ export function proceed(again: boolean) {
   if (!G || G.phase !== "result") return;
   const w = G.result!.winner; G.result = null;
   const T = G.teams;
-  if (T ? T.score.some(n => n >= T.goal) : alive().length < 2) { G.phase = "over"; beepSeq([[523, 0, .15], [659, .13, .15], [784, .26, .15], [1047, .39, .5]], "triangle"); return changed(); }
+  if (T ? teamsDone() : alive().length < 2) { G.phase = "over"; beepSeq([[523, 0, .15], [659, .13, .15], [784, .26, .15], [1047, .39, .5]], "triangle"); return changed(); }
   G.phase = "floor";
   if (T) { T.pick = [null, null]; changed(); return drawCat(); }
   G.cur = again ? w : null; changed();
