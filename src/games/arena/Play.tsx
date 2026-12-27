@@ -1,6 +1,6 @@
 // ساحة, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
-import { G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";
 import { secs } from "../../shared/util";
 import { useMedia } from "./Media";
@@ -8,9 +8,33 @@ import { useMedia } from "./Media";
 export default function Play() {
   useSignal(view);
   if (!G) return null;
-  return G.phase === "duel" && G.duel ? <Duel /> : G.phase === "result" ? <Result /> : G.phase === "over" ? <Over /> : <Floor />;
+  return G.phase === "duel" && G.duel ? <Duel /> : G.phase === "result" ? <Result /> : G.phase === "over" ? G.teams ? <TeamsOver /> : <Over /> : G.teams ? <Round /> : <Floor />;
 }
 const squares = (n: number) => n === 1 ? "مربّع واحد" : n === 2 ? "مربّعين" : n <= 10 ? n + " مربّعات" : n + " مربّع";
+
+const End = () => <footer className="ffoot"><button type="button" className="b quiet" onClick={openPortal}>اللاعبين والفئات</button><button type="button" className="b quiet" onClick={() => { if (confirm("ننهي اللعبة ونشوف الترتيب؟")) endGame(); }}>إنهاء اللعبة</button></footer>;
+
+function Score({ big }: { big?: boolean }) {
+  const T = G!.teams!;
+  return <div className={"score" + (big ? " huge" : "")}>{([0, 1] as const).map(i => <div key={i} className={"t" + i}><span>{T.names[i]}</span><b>{T.score[i]}</b></div>)}</div>;
+}
+// Team mode, between duels: the category is drawn, then each team sends a player
+function Round() {
+  const T = G!.teams!, shown = ui.roll || T.cat;
+  return <main className="floor round">
+    <Score />
+    <div className="draw">{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
+      {T.cat && !ui.roll ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
+    <div className="sides">{([0, 1] as const).map(t => <section key={t} className={"t" + t} aria-label={T.names[t]}><h2>{T.pick[t] ? "جاهز" : T.cat && !ui.roll ? "مين بيبارز؟" : T.names[t]}</h2>
+      <div>{mates(t).map(p => { const done = T.played.includes(p.id); return <button key={p.id} type="button" data-player={p.id} className="who" aria-pressed={T.pick[t] === p.id} disabled={!T.cat || !!ui.roll || done} onClick={() => send(p.id)}>{p.name}{done ? <small>لعب</small> : null}</button>; })}</div></section>)}</div>
+    <End />
+  </main>;
+}
+function TeamsOver() {
+  const T = G!.teams!, [x, y] = T.score;
+  return <main className="res"><p>{x === y ? "تعادل" : "الفريق الفائز"}</p>{x === y ? null : <h1>{T.names[x > y ? 0 : 1]}</h1>}<Score big />
+    <div className="btns"><button type="button" className="b main" disabled={!!blocker()} onClick={startGame}>لعبة جديدة</button><button type="button" className="b" onClick={closeGame}>اللاعبين والفئات</button></div></main>;
+}
 
 function Floor() {
   const g = G!, near = g.cur ? neighbours(g.cur) : [], rows = [...new Set(g.tiles.map(t => t.row))];
@@ -24,14 +48,14 @@ function Floor() {
       return <button type="button" key={i} className={"tile" + j + (mine ? " cur" : can ? " can" : g.cur ? " dim" : "")} disabled={!can} data-owner={t.owner} onClick={() => challenge(t.owner)}>
         <b>{nm(t.owner)}</b><span>{gcat(g.hold[t.owner]).name}</span></button>;
     })())}</div>)}</div>
-    <footer className="ffoot"><button type="button" className="b quiet" onClick={openPortal}>اللاعبين والفئات</button><button type="button" className="b quiet" onClick={() => { if (confirm("ننهي اللعبة ونشوف الترتيب؟")) endGame(); }}>إنهاء اللعبة</button></footer>
+    <End />
   </main>;
 }
 
 function Clock({ id }: { id: string }) {
   useSignal(clocks);
   const d = G!.duel!, ms = d.clocks[id], on = d.turn === id && d.state !== "ready", skip = on && d.state === "show" && !d.ok;
-  return <div className={"clock" + (on ? " on" : "") + (skip ? " skip" : "") + (ms < 10000 ? " low" : "")}><b>{nm(id)}</b><span className="t" dir="ltr">{skip ? <em>−3</em> : null}{secs(ms)}</span><i><u style={{ width: 100 * ms / G!.ms + "%" }}></u></i></div>;
+  return <div className={"clock" + (on ? " on" : "") + (skip ? " skip" : "") + (ms < 10000 ? " low" : "")}><b>{nm(id)}{G!.teams ? <small className={"t" + teamOf(id)}>{G!.teams.names[teamOf(id)]}</small> : null}</b><span className="t" dir="ltr">{skip ? <em>−3</em> : null}{secs(ms)}</span><i><u style={{ width: 100 * ms / G!.ms + "%" }}></u></i></div>;
 }
 function Counter() { useSignal(clocks); return <div className="big count" role="status">{Math.max(1, Math.ceil((G!.duel!.until - Date.now()) / 1000))}</div>; }
 
@@ -64,15 +88,15 @@ function Show({ i, on }: { i: Item; on: boolean }) {
 }
 
 function Result() {
-  const r = G!.result!, end = alive().length < 2;
+  const r = G!.result!, T = G!.teams, end = T ? T.score.some(n => n >= T.goal) : alive().length < 2;
   return <main className="res"><p>خلص وقت {nm(r.loser)}{r.answer ? <> · الجواب: <b>{r.answer}</b></> : null}</p>
-    <h1>{nm(r.winner)}</h1><p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>
-    <div className="btns">{end ? <button type="button" className="b main" autoFocus onClick={() => proceed(true)}>النتيجة</button> : <>
+    <h1>{nm(r.winner)}</h1>{T ? <><p className="n">نقطة · {T.names[teamOf(r.winner)]}</p><Score /></> : <p className="n">{squares(count(r.winner))} · {gcat(G!.hold[r.winner]).name}</p>}
+    <div className="btns">{end ? <button type="button" className="b main" autoFocus onClick={() => proceed(true)}>النتيجة</button> : T ? <button type="button" className="b main" onClick={() => proceed(true)}>الجولة الجاية</button> : <>
       <button type="button" className="b main" onClick={() => proceed(true)}>تحدّي جديد</button><button type="button" className="b" onClick={() => proceed(false)}>لاعب عشوائي</button></>}</div></main>;
 }
 function Over() {
   const rank = alive().map(id => ({ id, n: count(id) })).sort((a, b) => b.n - a.n), top = rank.filter(r => r.n === rank[0].n);
-  return <main className="res"><p>{top.length > 1 ? "تعادل" : rank.length > 1 ? "أكبر مساحة" : "الساحة كلها لـ"}</p><h1>{top.map(t => nm(t.id)).join(" و")}</h1>
+  return <main className="res"><p>{top.length > 1 ? "تعادل" : rank.length > 1 ? "أكبر مساحة" : "صاحب الساحة"}</p><h1>{top.map(t => nm(t.id)).join(" و")}</h1>
     {rank.length > 1 ? <ol>{rank.map(r => <li key={r.id}><span>{nm(r.id)}</span><i>{squares(r.n)}</i></li>)}</ol> : null}
     <div className="btns"><button type="button" className="b main" disabled={!!blocker()} onClick={startGame}>لعبة جديدة</button><button type="button" className="b" onClick={closeGame}>اللاعبين والفئات</button></div></main>;
 }

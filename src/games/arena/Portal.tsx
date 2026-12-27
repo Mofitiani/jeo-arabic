@@ -16,13 +16,16 @@ export default function Portal() {
     </header>
     <div className="cols">
       <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
+        <div className="modes" role="group" aria-label="طريقة اللعب">{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
+        {S.mode === "teams" ? <div className="tnames">{([0, 1] as const).map(i => <input key={i} className={"t" + i} aria-label={"اسم الفريق " + (i + 1)} maxLength={24} value={S.teams[i]} onChange={e => { S.teams[i] = e.target.value; setupChanged(); }} />)}</div> : null}
         <AddOne label="اسم اللاعب" onAdd={addPlayer} />
         <ul className="list">{S.players.map(p => <li key={p.id}>
           <input aria-label="اسم اللاعب" value={p.name} maxLength={24} onChange={e => { p.name = e.target.value; setupChanged(); }} />
-          <select aria-label={"فئة " + p.name} value={p.cat} onChange={e => { p.cat = e.target.value; setupChanged(); }}>
-            <option value="">اختيار فئة</option>{S.cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          {S.mode === "teams" ? <select className={"t" + p.team} aria-label={"فريق " + p.name} value={p.team} onChange={e => { p.team = e.target.value === "1" ? 1 : 0; setupChanged(); }}>{S.teams.map((t, i) => <option key={i} value={i}>{t || "الفريق " + (i + 1)}</option>)}</select>
+          : <select aria-label={"فئة " + p.name} value={p.cat} onChange={e => { p.cat = e.target.value; setupChanged(); }}>
+            <option value="">اختيار فئة</option>{S.cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
           <button type="button" className="x" aria-label={"حذف " + p.name} onClick={() => removePlayer(p.id)}>✕</button></li>)}</ul>
-        {!S.players.length ? <p className="hint">كل لاعب بياخد مربّع على الساحة وفئة وحدة.</p> : null}
+        {!S.players.length ? <p className="hint">{S.mode === "teams" ? "كل جولة بتنسحب فئة عشوائية، وكل فريق بيختار مين يبارز." : "كل لاعب بياخد مربّع على الساحة وفئة وحدة."}</p> : null}
       </section>
       <section className="panel" aria-label="الفئات"><h2>الفئات <i>{S.cats.length}</i></h2>
         <AddOne label="اسم الفئة" onAdd={n => setSel(addCat(n))} />
@@ -32,6 +35,7 @@ export default function Portal() {
     </div>
     <footer className="pfoot">
       <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
+      {S.mode === "teams" ? <div className="secs" role="group" aria-label="نقاط الفوز"><span>أول فريق بيوصل</span>{[3, 5, 7].map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => { S.goal = n; setupChanged(); }}>{n}</button>)}</div> : null}
       <span className="hint">{why}</span>
       {G ? <button type="button" className="b" onClick={backToGame}>رجوع للعبة الحالية</button> : null}
       <button type="button" className="b main" disabled={!!why} onClick={() => { if (!G || G.phase === "over" || confirm("في لعبة ماشية. نبدأ لعبة جديدة بدالها؟")) startGame(); }}>بداية اللعبة</button>
