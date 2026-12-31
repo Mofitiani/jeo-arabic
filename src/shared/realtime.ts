@@ -30,7 +30,7 @@ export type Handlers = {
   presence?: (ps: Record<string, unknown>) => void;
 };
 
-// A connection to one room. `prefix` keeps the games apart ("mws-" for جيو!, "mbz-" for مبارزة).
+// A connection to one room. `prefix` keeps the games apart ("mws-" for جيو!, "mbz-" for مبارزة, "flr-" for The floor).
 export function createLink(prefix: string, events: string[]) {
   let ch: any = null, args: [string, string, Handlers] | null = null, retry: any = null;
   const link = {
@@ -58,6 +58,8 @@ export function createLink(prefix: string, events: string[]) {
       if (old) sb.removeChannel(old).catch(() => {});
       link.connect(...args);
     },
+    // Leave for good
+    disconnect() { clearTimeout(retry); const old = ch; ch = null; args = null; link.ok = false; if (old) sb.removeChannel(old).catch(() => {}); },
     send(event: string, payload: any) { if (ch) ch.send({ type: "broadcast", event, payload }).catch(() => {}); }
   };
   return link;

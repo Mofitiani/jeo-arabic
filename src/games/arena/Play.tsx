@@ -1,6 +1,6 @@
 // The floor, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
-import { unplayed, playOn, waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { round, unplayed, playOn, waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";
 import { secs } from "../../shared/util";
 import { useMedia } from "./Media";
@@ -20,11 +20,11 @@ function Score({ big }: { big?: boolean }) {
 }
 // Team mode, between duels: the category is drawn, then each team sends a player
 function Round() {
-  const T = G!.teams!, shown = ui.roll || T.cat, left = waiting(), over = T.goal && Math.max(...T.score) >= T.goal, total = G!.cats.length, nth = T.drawn.length + (T.cat ? 0 : 1);
+  const T = G!.teams!, shown = ui.roll || T.cat, left = waiting(), over = T.goal && Math.max(...T.score) >= T.goal, now = round();
   return <main className="floor round">
     <Score />
-    <div className="draw">{T.goal ? null : <p className="nth">{nth === total ? "آخر فئة" : `الفئة ${nth} من ${total}`}</p>}{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
-      {T.cat && !ui.roll && (T.goal || nth < total) ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
+    <div className="draw">{now.label ? <p className="nth">{now.label}</p> : null}{shown ? <h1 className={ui.roll ? "" : "set"}>{gcat(shown).name}</h1> : <button type="button" className="b main" onClick={drawCat}>سحب فئة</button>}
+      {now.swap && !ui.host ? <button type="button" className="b quiet" onClick={drawCat}>فئة غيرها</button> : null}</div>
     {over ? <p className="note">{left.length ? <>قبل ما نخلّص، لازم الكل يلعب. باقي: <b>{left.map(p => p.name).join("، ")}</b></> : "تعادل! الجولة الجاية بتحسمها"}</p> : null}
     <div className="sides">{([0, 1] as const).map(t => <section key={t} className={"t" + t} aria-label={T.names[t]}><h2>{T.pick[t] ? "جاهز" : T.cat && !ui.roll ? "مين بيبارز؟" : T.names[t]} <small>لعبوا {mates(t).filter(p => T.went.includes(p.id)).length} من {mates(t).length}</small></h2>
       <div>{mates(t).map(p => { const done = T.played.includes(p.id); return <button key={p.id} type="button" data-player={p.id} className="who" aria-pressed={T.pick[t] === p.id} disabled={!T.cat || !!ui.roll || done} onClick={() => send(p.id)}>{p.name}{done ? <small>لعب</small> : null}</button>; })}</div></section>)}</div>
@@ -63,24 +63,24 @@ function Counter() { useSignal(clocks); return <div className="big count" role="
 function Duel() {
   const d = G!.duel!, i = item(), cat = gcat(d.cat).name, live = d.state === "play" || d.state === "show";
   return <main className="duel">
-    <div className="dtop"><Clock id={d.a} /><h1>{cat}</h1><Clock id={d.b} /></div>
     <div className="stage">
-      {d.state === "ready" ? <div className="ready"><p>{nm(d.a)} <span>ضد</span> {nm(d.b)}</p><small>البداية مع {nm(d.a)}</small><button type="button" className="b main" autoFocus onClick={begin}>يلا</button></div>
+      {d.state === "ready" ? <div className="ready"><p>{nm(d.a)} <span>ضد</span> {nm(d.b)}</p><small>البداية مع {nm(d.a)}</small><button type="button" className="b main" autoFocus hidden={ui.host} onClick={begin}>يلا</button></div>
         : d.state === "count" ? <Counter /> : d.state === "paused" ? <div className="big">وقفة</div> : null}
       {live && i ? <Show key={d.pos + i.id} i={i} on={d.state === "play"} /> : null}
     </div>
-    <div className={"ans" + (d.state === "show" ? d.ok ? " ok" : " no" : "")} aria-live="polite">{i && d.state === "show" ? d.ok ? i.answer : <span><i>تمرير</i> {i.answer}</span> : i && ui.peek && d.state === "play" ? <small>{i.answer}</small> : null}</div>
-    <footer className="dfoot">{d.state === "ready" ? <button type="button" className="b quiet" onClick={cancelDuel}>رجوع</button> : <>
+    <div className="low"><Clock id={d.a} /><div className="dmid"><h1>{cat}</h1><div className={"ans" + (d.state === "show" ? d.ok ? " ok" : " no" : "")} aria-live="polite">{i && d.state === "show" ? d.ok ? i.answer : <span><i>تمرير</i> {i.answer}</span> : i && ui.peek && d.state === "play" ? <small>{i.answer}</small> : null}</div></div><Clock id={d.b} /></div>
+    {ui.host ? null : <footer className="dfoot">{d.state === "ready" ? <button type="button" className="b quiet" onClick={cancelDuel}>رجوع</button> : <>
       <button type="button" className="b main" disabled={d.state !== "play"} onClick={() => mark(true)}>صح <kbd>Space</kbd></button>
       <button type="button" className="b" disabled={d.state !== "play"} onClick={() => mark(false)}>تمرير <span dir="ltr">−3</span> <kbd>P</kbd></button>
       <button type="button" className="b quiet" disabled={d.state === "count"} onClick={pause}>{d.state === "paused" ? "متابعة" : "وقفة"} <kbd>Esc</kbd></button>
       <button type="button" className="b quiet" disabled={!d.prev} onClick={undo}>تراجع <kbd>Z</kbd></button>
-      <button type="button" className="b quiet" disabled={d.state !== "play"} onPointerDown={() => { ui.peek = true; view.bump(); }} onPointerUp={() => { ui.peek = false; view.bump(); }} onPointerLeave={() => { if (ui.peek) { ui.peek = false; view.bump(); } }}>الجواب <kbd>H</kbd></button></>}</footer>
+      <button type="button" className="b quiet" disabled={d.state !== "play"} onPointerDown={() => { ui.peek = true; view.bump(); }} onPointerUp={() => { ui.peek = false; view.bump(); }} onPointerLeave={() => { if (ui.peek) { ui.peek = false; view.bump(); } }}>الجواب <kbd>H</kbd></button></>}</footer>}
   </main>;
 }
 function Show({ i, on }: { i: Item; on: boolean }) {
   const url = useMedia(i.media), a = useRef<HTMLAudioElement>(null);
   useEffect(() => { const x = a.current; if (!x) return; if (on) x.play().catch(() => {}); else x.pause(); }, [on, url]);
+  const again = useRef(ui.replay); useEffect(() => { const x = a.current; if (x && on && again.current !== ui.replay) { x.currentTime = 0; x.play().catch(() => {}); } again.current = ui.replay; });
   if (i.kind === "text") return <p className={"txt" + ((i.text || "").length > 60 ? " long" : "")}>{i.text}</p>;
   if (url === null) return <p className="txt long">الملف ناقص</p>;
   if (!url) return null;

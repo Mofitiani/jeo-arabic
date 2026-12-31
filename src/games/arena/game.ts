@@ -7,8 +7,10 @@ import { rid, shuffle, pickOne } from "../../shared/util";
 import { beepSeq } from "../../shared/sound";
 import { getKV, setKV, getMedia, putMedia, delMedia, mediaIds } from "./db";
 
+export type Level = 1 | 2 | 3 | 4;
+export const LEVELS = ["سهل", "وسط", "صعب", "خبير"];
 export type Kind = "text" | "image" | "sound";
-export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string; easy?: boolean };
+export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string; level?: Level };
 export type Cat = { id: string; name: string; items: Item[] };
 export type Player = { id: string; name: string; cat: string; team: 0 | 1 };
 export type Setup = { players: Player[]; cats: Cat[]; secs: number; mode: "solo" | "teams"; teams: [string, string]; goal: number };
@@ -41,15 +43,18 @@ export const view = createSignal(), clocks = createSignal();
 export const GOALS = [0, 3, 5, 7];   // points to win; 0 plays until every category has been used
 const TEAMS: [string, string] = ["الفريق الأول", "الفريق التاني"];
 export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 0 };
+// Before levels, an item was only marked easy or not
+const levels = (cats: any[]) => cats.forEach(c => c.items.forEach((i: any) => { if (![1, 2, 3, 4].includes(i.level)) i.level = i.easy ? 1 : 2; delete i.easy; }));
 // fills in what an older save or file doesn't have
 function complete(s: any): Setup {
   s.mode = s.mode === "teams" ? "teams" : "solo"; if (!GOALS.includes(s.goal)) s.goal = 0;
   s.teams = [0, 1].map(i => Array.isArray(s.teams) && typeof s.teams[i] === "string" ? s.teams[i].slice(0, 24) : TEAMS[i]);
   s.players.forEach((p: any, i: number) => { if (p.team !== 0 && p.team !== 1) p.team = i % 2; });
+  levels(s.cats);
   return s;
 }
 export let G: Game | null = null;
-export const ui = { page: "portal" as "portal" | "play", ready: false, peek: false, roll: null as string | null, saveError: false };
+export const ui = { page: "portal" as "portal" | "play", ready: false, peek: false, host: false, replay: 0, roll: null as string | null, saveError: false };
 
 // ---------- saving ----------
 const failed = () => { ui.saveError = true; view.bump(); };
@@ -64,7 +69,7 @@ export async function init() {
     const s = await getKV("setup"), g = await getKV("game");
     if (s && Array.isArray(s.players) && Array.isArray(s.cats)) S = complete(s);
     if (g && (g.tiles || g.teams)) {
-      G = g; ui.page = "play"; if (G!.teams && !G!.teams.went) G!.teams.went = [...G!.teams.played];
+      levels(g.cats); G = g; ui.page = "play"; if (G!.teams && !G!.teams.went) G!.teams.went = [...G!.teams.played];
       const d = G!.duel; if (d && G!.phase === "duel" && d.state !== "ready") { if (d.state === "show" && !afterShow(d)) finish(d, true); else d.state = "paused"; }   // a reload pauses
     }
     // drop files nothing refers to any more
@@ -103,11 +108,8 @@ export function addCat(name: string) {
   setupChanged(); return c.id;
 }
 export function removeCat(id: string) { S.cats = S.cats.filter(c => c.id !== id); S.players.forEach(p => { if (p.cat === id) p.cat = ""; }); setupChanged(); }
-export function addText(c: Cat, text: string, answer: string) { c.items.push({ id: rid(), kind: "text", text, answer }); setupChanged(); }
-// Up to 4 easy items per category open its duel
-export const EASY_MIN = 2, EASY_MAX = 4;
-export const easyCount = (c: Cat) => c.items.filter(i => i.easy).length;
-export function toggleEasy(c: Cat, i: Item) { if (i.easy) delete i.easy; else if (easyCount(c) < EASY_MAX) i.easy = true; else return; setupChanged(); }
+export function addText(c: Cat, text: string, answer: string, level: Level) { c.items.push({ id: rid(), kind: "text", text, answer, level }); setupChanged(); }
+export function setLevel(i: Item, n: Level) { i.level = n; setupChanged(); }
 export function removeItem(c: Cat, id: string) { c.items = c.items.filter(i => i.id !== id); setupChanged(); }
 
 const plays = (b: Blob) => new Promise<boolean>(ok => {
@@ -115,16 +117,16 @@ const plays = (b: Blob) => new Promise<boolean>(ok => {
   const t = setTimeout(() => done(false), 5000);
   a.onloadedmetadata = () => done(true); a.onerror = () => done(false); a.preload = "metadata"; a.src = u;
 });
-// Big photos are scaled down to 1600 px so a game with hundreds of them stays light
+// Big photos are scaled down to 2048 px so a game with hundreds of them stays light
 async function fitImage(f: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(f), k = 1600 / Math.max(bmp.width, bmp.height);
+  const bmp = await createImageBitmap(f), k = 2048 / Math.max(bmp.width, bmp.height);
   if (k >= 1) { bmp.close(); return f; }
   const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
   return new Promise(ok => c.toBlob(b => ok(b && b.size < f.size ? b : f), "image/webp", .85));
 }
 // Each file becomes an item whose answer starts as the file name. Returns the names of files that can't be used.
-export async function addFiles(c: Cat, files: File[]) {
+export async function addFiles(c: Cat, files: File[], level: Level) {
   const bad: string[] = [];
   for (const f of files) {
     try {
@@ -132,7 +134,7 @@ export async function addFiles(c: Cat, files: File[]) {
       if (!kind || (kind === "sound" && !(await plays(f)))) throw 0;
       const blob = kind === "image" && f.type !== "image/svg+xml" && f.type !== "image/gif" ? await fitImage(f) : f;
       const id = rid() + rid(); await putMedia(id, new Blob([blob], { type: blob.type }));
-      c.items.push({ id: rid(), kind, media: id, answer: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() });
+      c.items.push({ id: rid(), kind, media: id, answer: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim(), level });
       setupChanged();
     } catch (e) { bad.push(f.name); }
   }
@@ -178,9 +180,7 @@ export async function importFile(f: File) {
   for (const [id, u] of Object.entries(j.media || {})) { const b = dataBlob(String(u)); if (b) { map[id] = rid() + rid(); await putMedia(map[id], b); } }
   const cats: Cat[] = j.setup.cats.map((c: any) => ({ id: str(c.id) || rid(), name: str(c.name), items: (Array.isArray(c.items) ? c.items : [])
     .filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])))
-    .map((i: any) => i.kind === "text" ? { id: rid(), kind: "text", text: str(i.text, 2000), answer: str(i.answer) } : { id: rid(), kind: i.kind, media: map[i.media], answer: str(i.answer) }) }));
-  j.setup.cats.forEach((c: any, k: number) => { let n = 0; const src = (Array.isArray(c.items) ? c.items : []).filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])));
-    src.forEach((i: any, x: number) => { if (i.easy === true && n++ < EASY_MAX) cats[k].items[x].easy = true; }); });
+    .map((i: any) => i.kind === "text" ? { id: rid(), kind: "text", text: str(i.text, 2000), answer: str(i.answer), level: i.level, easy: i.easy } : { id: rid(), kind: i.kind, media: map[i.media], answer: str(i.answer), level: i.level, easy: i.easy }) }));
   const players: Player[] = j.setup.players.map((p: any) => ({ id: rid(), name: str(p.name, 40), cat: cats.some(c => c.id === p.cat) ? p.cat : "", team: p.team })).filter((p: Player) => p.name);
   S = complete({ players, cats, secs: [30, 45, 60].includes(j.setup.secs) ? j.setup.secs : 45, mode: j.setup.mode, teams: j.setup.teams, goal: j.setup.goal });
   setupChanged();
@@ -246,6 +246,11 @@ export const waiting = () => G!.players.filter(p => !G!.teams!.went.includes(p.i
 // A team wins once it has the points, is ahead, and every player on both teams has had a turn
 // With goal 0 it ends, tied or not, once every category has been played.
 export function teamsDone() { const T = G!.teams!, [x, y] = T.score; if (!T.goal) return G!.cats.every(c => T.drawn.includes(c.id)); return Math.max(x, y) >= T.goal && x !== y && !waiting().length; }
+// Which category this is, and whether another can be drawn instead
+export function round() {
+  const T = G!.teams!, total = G!.cats.length, n = T.drawn.length + (T.cat ? 0 : 1);
+  return { label: T.goal ? "" : n === total ? "آخر فئة" : `الفئة ${n} من ${total}`, swap: !!T.cat && !ui.roll && (!!T.goal || n < total) };
+}
 // Also applies to a game already going
 export function setGoal(n: number) { S.goal = n; if (G && G.teams && G.phase !== "over") { G.teams.goal = n; changed(); } setupChanged(); }
 // Categories come up once each before any returns. A category swapped out before its duel goes back in the pool.
@@ -277,15 +282,15 @@ export function challenge(target: string) {
 }
 
 // ---------- the duel ----------
-// The easy items come first (in random order), then the rest at random.
+// Easy items first, then medium, hard and expert; random within a level.
 // Solo: unused items only, and if the category runs out, all of it goes round again.
 // Teams: every item once, those not yet used in this game first; when they run out the duel is a draw.
 function deal(d: Duel) {
-  const all = gcat(d.cat).items.map(i => i.id), fresh = all.filter(i => !G!.used.includes(i)), last = d.deck[d.deck.length - 1];
-  let next = shuffle(fresh.length ? fresh : all);
-  if (!d.deck.length) { const easy = new Set(gcat(d.cat).items.filter(i => i.easy).map(i => i.id)); next = [...next.filter(i => easy.has(i)), ...next.filter(i => !easy.has(i))]; }
-  if (G!.teams) next.push(...shuffle(all.filter(i => !next.includes(i))));
-  if (next.length > 1 && next[0] === last) next = [...next.slice(1), next[0]];
+  const items = gcat(d.cat).items, all = items.map(i => i.id), fresh = all.filter(i => !G!.used.includes(i)), last = d.deck[d.deck.length - 1];
+  const lv = new Map(items.map(i => [i.id, i.level || 2])), order = (ids: string[]) => shuffle(ids).sort((a, b) => lv.get(a)! - lv.get(b)!);
+  const next = order(fresh.length ? fresh : all);
+  if (G!.teams) next.push(...order(all.filter(i => !next.includes(i))));
+  if (next.length > 1 && next[0] === last) [next[0], next[1]] = [next[1], next[0]];
   d.deck.push(...next);
 }
 export const item = () => { const d = G!.duel!; return gcat(d.cat).items.find(i => i.id === d.deck[d.pos]); };
@@ -326,6 +331,7 @@ export function pause() {
 export function setPeek(on: boolean) { if (ui.peek !== on) { ui.peek = on; view.bump(); } }
 
 let last = 0, lastN = 0, doneAt = 0;
+export const sinceDone = () => Date.now() - doneAt;
 function tick() {
   const d = G && G.phase === "duel" ? G.duel : null; if (!d) return;
   const now = Date.now();

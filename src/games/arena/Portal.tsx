@@ -1,7 +1,10 @@
 // The floor, the portal: players, categories, and each category's items (text, picture or sound, with its answer)
 import { useEffect, useRef, useState } from "react";
-import { GOALS, setGoal, S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, toggleEasy, easyCount, EASY_MIN, EASY_MAX, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
+import { GOALS, setGoal, S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, setLevel, LEVELS, Level, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
+import { PHONE, phone, hostURL, openWindow, openPhone, closePhone } from "./remote";
+import { ui } from "./game";
+import { QR } from "../../shared/QR";
 
 // A category shorter than this may run out inside one duel
 const low = () => S.mode === "teams" ? Math.round(S.secs / 2) : 12;
@@ -14,7 +17,7 @@ export default function Portal() {
     <header className="ptop">
       <h1 dir="ltr">The floor</h1>
       <Offline />
-      <nav><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
+      <nav><HostScreen /><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
     </header>
     <div className="cols">
       <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
@@ -43,13 +46,28 @@ export default function Portal() {
 }
 
 // Everything that isn't players or categories, closed until asked for
-function Settings() {
+// A menu that opens under its button and closes on Escape or a click elsewhere
+function useMenu() {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const shut = (e: Event) => { const d = ref.current; if (d && d.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node))) d.open = false; };
     document.addEventListener("pointerdown", shut); document.addEventListener("keydown", shut);
     return () => { document.removeEventListener("pointerdown", shut); document.removeEventListener("keydown", shut); };
   }, []);
+  return ref;
+}
+function HostScreen() {
+  const ref = useMenu(), copy = () => navigator.clipboard?.writeText(hostURL()).then(() => setDone(true)).catch(() => {}), [done, setDone] = useState(false);
+  return <details className="set" ref={ref}><summary className="b quiet">شاشة المقدّم{ui.host ? " ✓" : ""}</summary><div>
+      <p className="hint">الأجوبة وأزرار التحكم بتكون عند المقدّم بس. اللاعبين بيشوفوا هالشاشة.</p>
+      <button type="button" className="b" onClick={openWindow}>نافذة تانية على هالكمبيوتر</button>
+      {!PHONE ? null : !phone.key ? <button type="button" className="b" onClick={openPhone}>تلفون أو جهاز تاني</button>
+        : <><div className="qr"><QR text={hostURL()} size={440} /></div><p className="hint">{ui.host ? "متصل ✓" : phone.ok ? "امسح الرمز من تلفون المقدّم بس، لأنه بيبيّن الأجوبة." : "عم نتصل… هالطريقة بدها إنترنت."}</p>
+          <div className="files"><button type="button" className="b quiet" onClick={copy}>{done ? "انتسخ ✓" : "نسخ الرابط"}</button><button type="button" className="b quiet" onClick={closePhone}>إيقاف</button></div></>}
+    </div></details>;
+}
+function Settings() {
+  const ref = useMenu();
   return <details className="set" ref={ref}><summary className="b quiet">إعدادات</summary><div>
       <div className="secs" role="group" aria-label="طريقة اللعب"><span>طريقة اللعب</span>{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
       <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
@@ -83,21 +101,26 @@ function Files() {
     <button type="button" className="b quiet" disabled={!!busy || !(S.cats.length || S.players.length)} onClick={save}>{busy === "out" ? "لحظة…" : "تنزيل نسخة"}</button></>;
 }
 
+let lastLevel: Level = 1;   // new items keep the level chosen last
+function Levels({ at, label, set }: { at: Level; label: string; set: (n: Level) => void }) {
+  return <div className="lv" role="group" aria-label={label}>{LEVELS.map((l, k) => <button key={l} type="button" className={"l" + (k + 1)} aria-pressed={at === k + 1} onClick={() => set((k + 1) as Level)}>{l}</button>)}</div>;
+}
 function CatEditor({ c }: { c: Cat }) {
   const ref = useRef<HTMLInputElement>(null), q = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState(""), [ans, setAns] = useState(""), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string[]>([]);
-  const files = async (l: FileList | null) => { const a = [...(l || [])]; if (!a.length) return; setBusy(true); setBad(await addFiles(c, a)); setBusy(false); };
+  const [text, setText] = useState(""), [ans, setAns] = useState(""), [over, setOver] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState<string[]>([]), [lv, setLv] = useState<Level>(lastLevel);
+  const files = async (l: FileList | null) => { const a = [...(l || [])]; if (!a.length) return; setBusy(true); setBad(await addFiles(c, a, lv)); setBusy(false); };
   const n = usable(c).length;
   return <div className={"editor" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }} onDrop={e => { e.preventDefault(); setOver(false); files(e.dataTransfer.files); }}>
     <div className="ehead"><input className="cname" aria-label="اسم الفئة" value={c.name} maxLength={40} onChange={e => { c.name = e.target.value; setupChanged(); }} />
       <button type="button" className="b quiet" onClick={() => { if (!c.items.length || confirm(`حذف فئة «${c.name}» مع ${c.items.length} عنصر؟`)) removeCat(c.id); }}>حذف الفئة</button></div>
+    <div className="drop"><span>مستوى الأسئلة الجديدة</span><Levels at={lv} label="مستوى الأسئلة الجديدة" set={n => { lastLevel = n; setLv(n); }} /></div>
     <div className="drop"><input ref={ref} type="file" accept="image/*,audio/*" multiple hidden onChange={e => { const l = e.target.files; files(l).then(() => { if (ref.current) ref.current.value = ""; }); }} />
       <button type="button" className="b" disabled={busy} onClick={() => ref.current?.click()}>{busy ? "عم نضيف…" : "إضافة صور أو أصوات"}</button><span className="hint">أو اسحب الملفات لهون. اسم الملف بيصير الجواب.</span></div>
-    <form className="add two" onSubmit={e => { e.preventDefault(); if (!text.trim() || !ans.trim()) return; addText(c, text.trim(), ans.trim()); setText(""); setAns(""); q.current?.focus(); }}>
+    <form className="add two" onSubmit={e => { e.preventDefault(); if (!text.trim() || !ans.trim()) return; addText(c, text.trim(), ans.trim(), lv); setText(""); setAns(""); q.current?.focus(); }}>
       <input ref={q} aria-label="النص" placeholder="نص أو سؤال" value={text} onChange={e => setText(e.target.value)} /><input aria-label="الجواب" placeholder="الجواب" value={ans} onChange={e => setAns(e.target.value)} /><button type="submit" className="b">إضافة</button></form>
     {bad.length ? <p className="bad" role="alert">ما زبطت هالملفات: {bad.join("، ")}. جرّب JPG أو PNG للصور، وMP3 للأصوات.</p> : null}
     {n && n < low() ? <p className="hint">في {n} بس. {S.mode === "teams" ? `الأفضل ${low()} أو أكتر: إذا خلصوا قبل الوقت، كل فريق بياخد نقطة.` : `مع أقل من ${low()} ممكن تتكرّر بنفس الجولة.`}</p> : null}
-    {c.items.length ? <p className="hint">الأسئلة السهلة: {easyCount(c)} من {EASY_MAX}. {easyCount(c) < EASY_MIN ? `علّم ${EASY_MIN} لـ${EASY_MAX} أسئلة بزر «سهل».` : ""} بتطلع أول شي، والباقي عشوائي.</p> : null}
+    {c.items.length ? <p className="hint">{LEVELS.map((l, k) => `${l} ${c.items.filter(i => i.level === k + 1).length}`).join(" · ")}. بتطلع بهالترتيب، وعشوائي جوّا كل مستوى.</p> : null}
     <ul className="items">{c.items.map(i => <Row key={i.id} c={c} i={i} />)}</ul>
   </div>;
 }
@@ -107,6 +130,6 @@ function Row({ c, i }: { c: Cat; i: Item }) {
     <div className="prev">{i.kind === "text" ? <input aria-label="النص" value={i.text} onChange={e => { i.text = e.target.value; setupChanged(); }} />
       : url === null ? <span className="bad">الملف ناقص</span> : !url ? null : i.kind === "image" ? <img src={url} alt="" loading="lazy" /> : <audio src={url} controls preload="none" />}</div>
     <input aria-label="الجواب" placeholder="الجواب" value={i.answer} onChange={e => { i.answer = e.target.value; setupChanged(); }} />
-    <button type="button" className="b ez" aria-pressed={!!i.easy} aria-label={"سهل: " + i.answer} disabled={!i.easy && easyCount(c) >= EASY_MAX} onClick={() => toggleEasy(c, i)}>سهل</button>
+    <Levels at={i.level || 2} label={"مستوى " + i.answer} set={n => setLevel(i, n)} />
     <button type="button" className="x" aria-label={"حذف " + i.answer} onClick={() => removeItem(c, i.id)}>✕</button></li>;
 }
