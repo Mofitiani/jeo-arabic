@@ -1,34 +1,22 @@
-// The host's screen (/arena?host=…): the answer, the clocks and every control. It holds no game state of its own.
+// The host's window (/arena?host), opened by the game page: the answer, the clocks and every control. It holds no game state of its own.
 import { useEffect, useRef, useState } from "react";
-import { secs, params } from "../../shared/util";
+import { secs } from "../../shared/util";
 import { useTicker } from "../../shared/hooks";
 import type { HostState, Cmd } from "./remote";
 import "./host.css";
 
-const key = params.get("host") || "";
 const opener_ = window.opener as Window | null;
 
 function useScreen() {
-  const [s, setS] = useState<HostState | null>(null), at = useRef(0), out = useRef<(ev: "hello" | "cmd", c?: Cmd) => void>(() => {});
+  const [s, setS] = useState<HostState | null>(null), at = useRef(0);
+  const post = (floor: "hello" | "cmd", c?: Cmd) => { if (opener_ && !opener_.closed) opener_.postMessage({ floor, c }, location.protocol === "file:" ? "*" : location.origin); };
   useEffect(() => {
-    let link: any = null, dead = false; const got = (x: HostState) => { at.current = Date.now(); setS(x); };
-    const msg = (e: MessageEvent) => { if (e.source === opener_ && e.data && e.data.floor === "state") got(e.data.s); };
-    if (key === "local") {
-      addEventListener("message", msg);
-      out.current = (ev, c) => { if (opener_ && !opener_.closed) opener_.postMessage({ floor: ev, c }, location.protocol === "file:" ? "*" : location.origin); };
-      out.current("hello");
-    } else if (import.meta.env.MODE !== "file") import("../../shared/realtime").then(({ createLink }) => {
-      if (dead) return;
-      link = createLink("flr-", ["state"]); out.current = (ev, c) => { if (link.ok) link.send(ev, c || {}); };
-      link.connect(key, "host", { msg: (_: string, x: any) => got(x), status: () => out.current("hello") });
-    }).catch(() => {});
-    const beat = setInterval(() => out.current("hello"), 3000);
-    // keep the phone awake, and reconnect when it comes back from the background
-    let lock: any = null; const wake = () => { if (document.hidden) return; (navigator as any).wakeLock?.request("screen").then((l: any) => { lock = l; }).catch(() => {}); if (link && !link.ok) link.reconnect(); else out.current("hello"); };
-    wake(); document.addEventListener("visibilitychange", wake);
-    return () => { dead = true; clearInterval(beat); removeEventListener("message", msg); document.removeEventListener("visibilitychange", wake); if (link) link.disconnect(); lock?.release?.(); };
+    const msg = (e: MessageEvent) => { if (e.source === opener_ && e.data && e.data.floor === "state") { at.current = Date.now(); setS(e.data.s); } };
+    addEventListener("message", msg); post("hello");
+    const beat = setInterval(() => post("hello"), 2000);
+    return () => { clearInterval(beat); removeEventListener("message", msg); };
   }, []);
-  return { s, at, cmd: (c: Cmd) => out.current("cmd", c) };
+  return { s, at, cmd: (c: Cmd) => post("cmd", c) };
 }
 
 export default function Host() {
@@ -49,7 +37,7 @@ export default function Host() {
     };
     addEventListener("keydown", f); return () => removeEventListener("keydown", f);
   }, []);
-  if (!s || lost) return <main className="host wait"><h1>{s ? "انقطع الاتصال بالشاشة" : "عم نتصل بالشاشة…"}</h1><p>{key === "local" ? "خلّي نافذة اللعبة مفتوحة." : "تأكد إن اللعبة مفتوحة على الشاشة، وإن الجهازين عليهم إنترنت."}</p></main>;
+  if (!s || lost) return <main className="host wait"><h1>{s ? "انقطع الاتصال باللعبة" : "وين اللعبة؟"}</h1><p>{opener_ ? "خلّي نافذة اللعبة مفتوحة." : "افتح هالنافذة من زر «شاشة المقدّم» بصفحة اللعبة."}</p></main>;
   const B = ({ c, t, k = "", off = false }: { c: Cmd; t: string; k?: string; off?: boolean }) => <button type="button" className={"b " + k} disabled={off} onClick={() => cmd(c)}>{t}</button>;
   const d = s.duel;
   return <main className="host">

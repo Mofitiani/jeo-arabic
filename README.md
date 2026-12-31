@@ -5,7 +5,7 @@ Three Arabic party games played in one room, with a TV (or laptop) as the host s
 - `/`: main screen (pick a game)
 - `/jeo`: جيو! (phones join at `/jeo?room=CODE`)
 - `/duel`: مبارزة (phones join at `/duel?room=CODE`)
-- `/arena`: The floor (one screen, works offline; the host can use a second window or a phone)
+- `/arena`: The floor (one screen, works offline; the host can use a second window)
 
 Old links (`/duel.html`, `/?room=CODE`) redirect to the new paths.
 
@@ -71,13 +71,13 @@ Logo categories (`kind: "icon"`) use brand symbols from Simple Icons (CC0), bund
 
 ## The floor
 
-A duelling game that runs on one screen with no server and no internet (only the optional phone for the host needs a connection). The host enters everything.
+A duelling game that runs on one screen with no server and no internet. The host enters everything.
 
 - **Portal:** add players, categories, and each category's items. An item is text, a picture or a sound, plus its answer. Dropping files adds them in bulk, with the file name as the answer. Each item has a level (سهل, وسط, صعب, خبير): a duel goes through them in that order, at random within a level. Each player owns one square and brings one category.
-- **Settings:** the إعدادات button holds the mode (teams by default, or solo), the clock, the winning score, and export/import.
+- **Settings:** the إعدادات button holds the mode (teams by default, or solo), the clock, how the game ends, the turn colour (the duel background follows whoever is up), and export/import.
 - **Floor:** a random player challenges a neighbour, and they duel in the neighbour's category. The winner takes all the loser's squares and holds the category that wasn't played. The last owner wins.
 - **Teams:** instead of the floor, two teams. Each round draws a random category (all come up before any repeats), each team sends a player (everyone plays before anyone goes again), and the duel winner's team scores. By default the game runs until every category has been played and the higher score wins (a tie is a tie). It can also be first to 3, 5 or 7 points, but then never before every player has had a turn. The team that lost starts the next duel. If a category's items run out before a clock does, the duel is a draw and both teams score; a tied score at the target plays on until one team leads.
 - **Duel:** each player has a 30, 45 or 60 second clock. Right (Space) stops the clock, shows the answer and passes the turn. Pass (P) takes 3 seconds off the clock at once, shows the answer, and the same player goes on. Esc pauses, Z undoes the last mark, and holding H peeks at the answer.
-- **Host screen:** شاشة المقدّم opens a second window on the same computer (no internet, over postMessage) or shows a QR code for a phone or another computer (over Supabase Realtime, with a private key in the link). It shows the answers and every control, and the main screen hides its buttons while a host is connected. The main screen always runs the game (`remote.ts`); the host page (`Host.tsx`) only shows what it's sent and sends commands back.
+- **Host window:** شاشة المقدّم opens a second window on the same computer with the answers and every control, over postMessage, so it needs no internet. The main screen hides its duel buttons while it's open. The main screen always runs the game (`remote.ts`); the host window (`Host.tsx`) only shows what it's sent and sends commands back.
 - **Storage:** players, categories, media and the game in progress stay in the browser's IndexedDB. تنزيل نسخة saves everything to one file and فتح ملف loads it, on any device.
 - **Offline:** opening `/arena` once while online installs a service worker (`/sw.js`, generated in `vite.config.ts`) that keeps the site's files on the device. The portal shows ✓ جاهزة بدون إنترنت when that's done. The Alexandria font is bundled for the same reason.

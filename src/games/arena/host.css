@@ -1,4 +1,4 @@
-/* The host's screen: made for one hand on a phone; also the second window on a computer */
+/* The host's window: narrow, with big buttons */
 .host { min-height: 100vh; min-height: 100dvh; max-width: 640px; margin: 0 auto; padding: 14px max(14px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 12px; touch-action: manipulation; }
 .host.wait { justify-content: center; text-align: center; } .host h1 { font-weight: 900; line-height: 1.4; font-size: clamp(30px, 9vw, 48px); overflow-wrap: anywhere; } .host p { color: var(--muted); }
 .mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; } .mid .b.main { font-size: 24px; padding: 16px 44px; }

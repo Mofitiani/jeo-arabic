@@ -13,7 +13,7 @@ export type Kind = "text" | "image" | "sound";
 export type Item = { id: string; kind: Kind; text?: string; media?: string; answer: string; level?: Level };
 export type Cat = { id: string; name: string; items: Item[] };
 export type Player = { id: string; name: string; cat: string; team: 0 | 1 };
-export type Setup = { players: Player[]; cats: Cat[]; secs: number; mode: "solo" | "teams"; teams: [string, string]; goal: number };
+export type Setup = { players: Player[]; cats: Cat[]; secs: number; mode: "solo" | "teams"; teams: [string, string]; goal: number; tint: boolean };   // tint: the duel background takes the colour of whoever is up
 type Teams = {
   names: [string, string]; goal: number; score: [number, number];
   cat: string | null; drawn: string[];                    // this round's category, and those already drawn
@@ -42,12 +42,13 @@ const PASS_MS = 3000, SHOW_MS = 1300;
 export const view = createSignal(), clocks = createSignal();
 export const GOALS = [0, 3, 5, 7];   // points to win; 0 plays until every category has been used
 const TEAMS: [string, string] = ["الفريق الأول", "الفريق التاني"];
-export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 0 };
+export let S: Setup = { players: [], cats: [], secs: 45, mode: "teams", teams: [...TEAMS], goal: 0, tint: true };
 // Before levels, an item was only marked easy or not
 const levels = (cats: any[]) => cats.forEach(c => c.items.forEach((i: any) => { if (![1, 2, 3, 4].includes(i.level)) i.level = i.easy ? 1 : 2; delete i.easy; }));
 // fills in what an older save or file doesn't have
 function complete(s: any): Setup {
   s.mode = s.mode === "teams" ? "teams" : "solo"; if (!GOALS.includes(s.goal)) s.goal = 0;
+  s.tint = s.tint !== false;
   s.teams = [0, 1].map(i => Array.isArray(s.teams) && typeof s.teams[i] === "string" ? s.teams[i].slice(0, 24) : TEAMS[i]);
   s.players.forEach((p: any, i: number) => { if (p.team !== 0 && p.team !== 1) p.team = i % 2; });
   levels(s.cats);
@@ -182,7 +183,7 @@ export async function importFile(f: File) {
     .filter((i: any) => i && (i.kind === "text" || ((i.kind === "image" || i.kind === "sound") && map[i.media])))
     .map((i: any) => i.kind === "text" ? { id: rid(), kind: "text", text: str(i.text, 2000), answer: str(i.answer), level: i.level, easy: i.easy } : { id: rid(), kind: i.kind, media: map[i.media], answer: str(i.answer), level: i.level, easy: i.easy }) }));
   const players: Player[] = j.setup.players.map((p: any) => ({ id: rid(), name: str(p.name, 40), cat: cats.some(c => c.id === p.cat) ? p.cat : "", team: p.team })).filter((p: Player) => p.name);
-  S = complete({ players, cats, secs: [30, 45, 60].includes(j.setup.secs) ? j.setup.secs : 45, mode: j.setup.mode, teams: j.setup.teams, goal: j.setup.goal });
+  S = complete({ players, cats, secs: [30, 45, 60].includes(j.setup.secs) ? j.setup.secs : 45, mode: j.setup.mode, teams: j.setup.teams, goal: j.setup.goal, tint: j.setup.tint });
   setupChanged();
 }
 

@@ -1,6 +1,6 @@
 // The floor, the game screen: the floor of squares, the duel, and results
 import { useEffect, useRef } from "react";
-import { round, unplayed, playOn, waiting, teamsDone, drawCat, send, mates, teamOf, G, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
+import { round, unplayed, playOn, waiting, teamsDone, drawCat, send, mates, teamOf, G, S, ui, view, clocks, nm, gcat, count, alive, neighbours, roll, challenge, begin, cancelDuel, mark, undo, pause, proceed, endGame, closeGame, openPortal, startGame, blocker, item, Item } from "./game";
 import { useSignal } from "../../shared/hooks";
 import { secs } from "../../shared/util";
 import { useMedia } from "./Media";
@@ -62,7 +62,8 @@ function Counter() { useSignal(clocks); return <div className="big count" role="
 
 function Duel() {
   const d = G!.duel!, i = item(), cat = gcat(d.cat).name, live = d.state === "play" || d.state === "show";
-  return <main className="duel">
+  const side = G!.teams ? teamOf(d.turn) : d.turn === d.a ? 0 : 1;
+  return <main className={"duel" + (S.tint && d.state !== "ready" ? " up" + side : "")}>
     <div className="stage">
       {d.state === "ready" ? <div className="ready"><p>{nm(d.a)} <span>ضد</span> {nm(d.b)}</p><small>البداية مع {nm(d.a)}</small><button type="button" className="b main" autoFocus hidden={ui.host} onClick={begin}>يلا</button></div>
         : d.state === "count" ? <Counter /> : d.state === "paused" ? <div className="big">وقفة</div> : null}

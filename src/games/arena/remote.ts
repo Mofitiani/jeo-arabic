@@ -1,8 +1,6 @@
-// The host's own screen, game side. The page running the game stays in charge: it publishes what the host needs
-// (with the answers) and obeys short commands. Two ways to reach a host screen:
-//   - a second window on this computer, over postMessage (no internet; works for the single-file version too)
-//   - a phone or another computer, over Supabase Realtime, through a private key in the link
-import { getKV, setKV, getMedia } from "./db";
+// The host's own window, game side. The page running the game stays in charge: it publishes what the host needs
+// (with the answers) and obeys short commands. The host window is on the same computer, over postMessage, so it needs no internet.
+import { getMedia } from "./db";
 import { S, G, ui, view, nm, gcat, item, teamOf, mates, neighbours, alive, unplayed, teamsDone, round, blocker, LEVELS,
   drawCat, roll, send, challenge, begin, cancelDuel, mark, undo, pause, proceed, playOn, startGame, backToGame, sinceDone } from "./game";
 
@@ -76,41 +74,21 @@ function obey(c: Cmd) {
   }
 }
 
-// ---------- connections ----------
-export const PHONE = import.meta.env.MODE !== "file";   // the single file has no address a phone could open
-export const phone = { key: "", ok: false };
-let win: Window | null = null, link: any = null, seen = 0, timer: any = null;
-const localTarget = location.protocol === "file:" ? "*" : location.origin;
-function publish() {
-  const s = snapshot();
-  if (win && !win.closed) win.postMessage({ floor: "state", s }, localTarget);
-  if (link && link.ok) link.send("state", s);
-}
-function soon() { if (!timer) timer = setTimeout(() => { timer = null; if (win || link) publish(); }, 60); }
-function heard() { seen = Date.now(); if (!ui.host) { ui.host = true; view.bump(); } }
-
-export const hostURL = () => `${location.origin}/arena?host=${phone.key}`;
-export function openWindow() { win = window.open(location.href.split(/[?#]/)[0] + "?host=local", "the-floor-host", "popup,width=460,height=780"); }
-export async function openPhone() {
-  if (!PHONE || link) return;
-  if (!phone.key) { phone.key = [...crypto.getRandomValues(new Uint8Array(10))].map(n => "abcdefghjkmnpqrstuvwxyz23456789"[n % 31]).join(""); setKV("host", phone.key).catch(() => {}); }
-  view.bump();
-  try {
-    const { createLink } = await import("../../shared/realtime");
-    link = createLink("flr-", ["hello", "cmd"]);
-    link.connect(phone.key, "screen", { msg: (ev: string, m: any) => { heard(); if (ev === "cmd") obey(m); publish(); }, status: (st: string) => { phone.ok = st === "SUBSCRIBED"; if (phone.ok) publish(); view.bump(); } });
-  } catch (e) { link = null; }
-}
-export function closePhone() { if (link) link.disconnect(); link = null; phone.key = ""; phone.ok = false; seen = 0; ui.host = false; setKV("host", "").catch(() => {}); view.bump(); }
+// ---------- connection ----------
+let win: Window | null = null, seen = 0, timer: any = null;
+const target = location.protocol === "file:" ? "*" : location.origin;
+function publish() { if (win && !win.closed) win.postMessage({ floor: "state", s: snapshot() }, target); }
+function soon() { if (!timer) timer = setTimeout(() => { timer = null; if (win) publish(); }, 60); }
+export function openWindow() { win = window.open(location.href.split(/[?#]/)[0] + "?host", "the-floor-host", "popup,width=460,height=780"); if (win) win.focus(); }
 
 let on = false;
-export async function startRemote() {
+export function startRemote() {
   if (on) return; on = true;
   view.subscribe(soon);
   addEventListener("message", e => {
     if (!e.data || !e.data.floor || !e.source || e.source === window || (location.protocol !== "file:" && e.origin !== location.origin)) return;
-    win = e.source as Window; heard(); if (e.data.floor === "cmd") obey(e.data.c || {}); publish();
+    win = e.source as Window; seen = Date.now(); if (!ui.host) { ui.host = true; view.bump(); }
+    if (e.data.floor === "cmd") obey(e.data.c || {}); publish();
   });
-  setInterval(() => { if (ui.host) publish(); if (ui.host && Date.now() - seen > 10000) { ui.host = false; view.bump(); } }, 2000);
-  if (PHONE) try { phone.key = (await getKV("host")) || ""; if (phone.key) openPhone(); } catch (e) {}
+  setInterval(() => { if (!ui.host) return; publish(); if (!win || win.closed || Date.now() - seen > 10000) { ui.host = false; view.bump(); } }, 1000);
 }

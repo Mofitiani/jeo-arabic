@@ -2,9 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { GOALS, setGoal, S, G, setupChanged, addPlayer, removePlayer, addCat, removeCat, addText, addFiles, removeItem, setLevel, LEVELS, Level, exportFile, importFile, startGame, backToGame, blocker, catOf, usable, Cat, Item } from "./game";
 import { useMedia } from "./Media";
-import { PHONE, phone, hostURL, openWindow, openPhone, closePhone } from "./remote";
+import { openWindow } from "./remote";
 import { ui } from "./game";
-import { QR } from "../../shared/QR";
 
 // A category shorter than this may run out inside one duel
 const low = () => S.mode === "teams" ? Math.round(S.secs / 2) : 12;
@@ -17,7 +16,7 @@ export default function Portal() {
     <header className="ptop">
       <h1 dir="ltr">The floor</h1>
       <Offline />
-      <nav><HostScreen /><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
+      <nav><button type="button" className="b quiet" onClick={openWindow}>شاشة المقدّم{ui.host ? " ✓" : ""}</button><Settings />{import.meta.env.MODE === "file" ? null : <a className="b quiet" href="/">القائمة</a>}</nav>
     </header>
     <div className="cols">
       <section className="panel" aria-label="اللاعبين"><h2>اللاعبين <i>{S.players.length}</i></h2>
@@ -46,32 +45,18 @@ export default function Portal() {
 }
 
 // Everything that isn't players or categories, closed until asked for
-// A menu that opens under its button and closes on Escape or a click elsewhere
-function useMenu() {
+function Settings() {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const shut = (e: Event) => { const d = ref.current; if (d && d.open && (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node))) d.open = false; };
     document.addEventListener("pointerdown", shut); document.addEventListener("keydown", shut);
     return () => { document.removeEventListener("pointerdown", shut); document.removeEventListener("keydown", shut); };
   }, []);
-  return ref;
-}
-function HostScreen() {
-  const ref = useMenu(), copy = () => navigator.clipboard?.writeText(hostURL()).then(() => setDone(true)).catch(() => {}), [done, setDone] = useState(false);
-  return <details className="set" ref={ref}><summary className="b quiet">شاشة المقدّم{ui.host ? " ✓" : ""}</summary><div>
-      <p className="hint">الأجوبة وأزرار التحكم بتكون عند المقدّم بس. اللاعبين بيشوفوا هالشاشة.</p>
-      <button type="button" className="b" onClick={openWindow}>نافذة تانية على هالكمبيوتر</button>
-      {!PHONE ? null : !phone.key ? <button type="button" className="b" onClick={openPhone}>تلفون أو جهاز تاني</button>
-        : <><div className="qr"><QR text={hostURL()} size={440} /></div><p className="hint">{ui.host ? "متصل ✓" : phone.ok ? "امسح الرمز من تلفون المقدّم بس، لأنه بيبيّن الأجوبة." : "عم نتصل… هالطريقة بدها إنترنت."}</p>
-          <div className="files"><button type="button" className="b quiet" onClick={copy}>{done ? "انتسخ ✓" : "نسخ الرابط"}</button><button type="button" className="b quiet" onClick={closePhone}>إيقاف</button></div></>}
-    </div></details>;
-}
-function Settings() {
-  const ref = useMenu();
   return <details className="set" ref={ref}><summary className="b quiet">إعدادات</summary><div>
       <div className="secs" role="group" aria-label="طريقة اللعب"><span>طريقة اللعب</span>{([["solo", "فردي"], ["teams", "فريقين"]] as const).map(([m, t]) => <button key={m} type="button" className="b" aria-pressed={S.mode === m} onClick={() => { S.mode = m; setupChanged(); }}>{t}</button>)}</div>
       <div className="secs" role="group" aria-label="وقت كل لاعب"><span>وقت كل لاعب</span>{[30, 45, 60].map(n => <button key={n} type="button" className="b" aria-pressed={S.secs === n} onClick={() => { S.secs = n; setupChanged(); }}>{n} ث</button>)}</div>
       {S.mode === "teams" ? <div className="secs" role="group" aria-label="نهاية اللعبة"><span>نهاية اللعبة</span>{GOALS.map(n => <button key={n} type="button" className="b" aria-pressed={S.goal === n} onClick={() => setGoal(n)}>{n ? `${n} نقاط` : "كل الفئات"}</button>)}</div> : null}
+      <div className="secs" role="group" aria-label="لون الخلفية حسب الدور"><span>لون الخلفية حسب الدور</span>{([[true, "شغّال"], [false, "مطفي"]] as const).map(([v, t]) => <button key={t} type="button" className="b" aria-pressed={S.tint === v} onClick={() => { S.tint = v; setupChanged(); }}>{t}</button>)}</div>
       <div className="files"><Files /></div></div></details>;
 }
 
