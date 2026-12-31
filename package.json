@@ -12,6 +12,11 @@
   },
   "dependencies": {
     "@fontsource/alexandria": "5.3.1",
+    "@fontsource/lalezar": "6.0.2",
+    "@fontsource/lemonada": "6.0.2",
+    "@fontsource/marhey": "6.0.1",
+    "@fontsource/rakkas": "6.0.1",
+    "@fontsource/reem-kufi": "6.0.2",
     "@supabase/supabase-js": "2.45.4",
     "qrcode": "1.5.4",
     "react": "18.3.1",

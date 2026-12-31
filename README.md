@@ -1,11 +1,12 @@
-# جيو! و مبارزة و The floor
+# جيو! و مبارزة و The floor و دفتر الحروف
 
-Three Arabic party games played in one room, with a TV (or laptop) as the host screen. جيو! and مبارزة use phones as controllers; The floor runs on one screen with no internet. The site opens on a main screen with a button per game:
+Four Arabic party games played in one room, with a TV (or laptop) as the host screen. جيو!, مبارزة and دفتر الحروف use phones as controllers; The floor runs on one screen with no internet. The site opens on a main screen with a button per game:
 
 - `/`: main screen (pick a game)
 - `/jeo`: جيو! (phones join at `/jeo?room=CODE`)
 - `/duel`: مبارزة (phones join at `/duel?room=CODE`)
 - `/arena`: The floor (one screen, works offline; the host can use a second window)
+- `/harf`: دفتر الحروف (phones join at `/harf?join`, no code)
 
 Old links (`/duel.html`, `/?room=CODE`) redirect to the new paths.
 
@@ -23,7 +24,7 @@ npm run build:test   # build where phones and TV talk over BroadcastChannel (for
 
 ```
 src/
-  App.tsx                 path switch: menu / جيو! / مبارزة / The floor (each a full page load)
+  App.tsx                 path switch: menu / جيو! / مبارزة / The floor / دفتر الحروف (each a full page load)
   menu/                   main screen
   shared/                 realtime link (Supabase broadcast), answer matching, sounds, QR, hooks
   games/jeo/              data.js (question bank), copy.ts (all on-screen text, m/f forms),
@@ -31,6 +32,7 @@ src/
   games/duel/             data.js (categories), icons.js (logo symbols), pics.tsx (pictures),
                           host.ts (TV game logic), HostView.tsx, player.ts, PlayerView.tsx, duel.css
   games/arena/            game.ts (rules, portal data, export/import), db.ts (IndexedDB), Portal.tsx, Play.tsx, remote.ts and Host.tsx (host screen), arena.css
+  games/harf/             data.js (categories and letters), host.ts (game logic), HostView.tsx, player.ts, PlayerView.tsx, parts.tsx, harf.css
 ```
 
 Each phone game's TV logic lives in plain TypeScript (`host.ts`): the TV holds the game state, phones send events, and the TV broadcasts the state. The React views only render it.
@@ -81,3 +83,15 @@ A duelling game that runs on one screen with no server and no internet. The host
 - **Host window:** شاشة المقدّم opens a second window on the same computer with the answers and every control, over postMessage, so it needs no internet. The main screen hides its duel buttons while it's open. The main screen always runs the game (`remote.ts`); the host window (`Host.tsx`) only shows what it's sent and sends commands back.
 - **Storage:** players, categories, media and the game in progress stay in the browser's IndexedDB. تنزيل نسخة saves everything to one file and فتح ملف loads it, on any device.
 - **Offline:** opening `/arena` once while online installs a service worker (`/sw.js`, generated in `vite.config.ts`) that keeps the site's files on the device. The portal shows ✓ جاهزة بدون إنترنت when that's done. The Alexandria font is bundled for the same reason.
+
+## دفتر الحروف
+
+A Scattergories-style game: one Arabic letter and five categories per round, with everyone writing on their own phone.
+
+- Open `/harf` on the laptop or TV. Players scan the QR code and type a name. There is one game and no room code, so only one screen can run it at a time: a second one offers to join as a player or take over.
+- The host picks the category types and the time (60 to 180 seconds). Each round takes its five categories from different types, and none repeats until all have been played.
+- Answers reach the host screen as they're typed, so nothing is lost when time runs out. The round also ends once everyone taps خلصت.
+- The host marks one category at a time: 10 points for an answer, 5 if marked مكرر, 0 if marked غلط or empty. Identical answers start as مكرر, and answers that don't seem to start with the letter get a warning; the host decides.
+- Scores add up across rounds, and the host can go back and change a round's marks before starting the next one.
+
+`src/games/harf/data.js` holds the categories and letters.
